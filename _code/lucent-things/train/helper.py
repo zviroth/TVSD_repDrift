@@ -32,6 +32,7 @@ class FeatureExtractor(nn.Module):
         self._features = {layer: torch.empty(0) for layer in layers}
 
         for layer_id in layers:
+            print('Registering hook for layer:', layer_id)
             layer = dict([*self.model.named_modules()])[layer_id]
             layer.register_forward_hook(self.save_outputs_hook(layer_id))
 

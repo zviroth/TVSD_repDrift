@@ -7,6 +7,8 @@ import numpy as np
 import torch
 from lucent.util import set_seed
 
+from tqdm import tqdm
+
 def obtain_parameters(
         layers,
         learning_rates,
@@ -17,7 +19,7 @@ def obtain_parameters(
         inceptionv1,
         Model,
         n_neurons,
-        GPU,
+        device,
         lr_decay_step,
         lr_decay_gamma,
         batch_size,
@@ -36,6 +38,17 @@ def obtain_parameters(
     if grid_search:
         params = []
         val_corrs = []
+
+        total_combos = (
+            len(layers)
+            * len(learning_rates)
+            * len(smooth_weights)
+            * len(sparse_weights)
+            * len(weight_decays)
+        )
+        print(f"Total grid search combinations: {total_combos}")
+        pbar = tqdm(total=total_combos)
+
         for layer in layers:
             print('======================')
             print('Backbone: ' + layer)
@@ -54,19 +67,14 @@ def obtain_parameters(
                                 
                             iter1_done = True
 
-                            # model, wrapped in DataParallel and moved to GPU
+                            # model, wrapped in DataParallel and moved to 'device'
                             pretrained_model = inceptionv1(pretrained=True)
-                            if GPU:
-                                net = Model(pretrained_model,layer,n_neurons,torch.device("cuda:0" if GPU else "cpu"))
-                                net.initialize()
-                                net = torch.nn.DataParallel(net)
-                                net = net.cuda()
-                            else:
-                                net = Model(pretrained_model,layer,n_neurons,torch.device("cuda:0" if GPU else "cpu"))
-                                net.initialize()
-                                print('Initialized using Xavier')
-                                net = torch.nn.DataParallel(net)
-                                print("Training on CPU")
+                            net = Model(pretrained_model,layer,n_neurons,device)
+                            net.initialize()
+                            net = torch.nn.DataParallel(net)
+                            net = net.to(device)
+
+                            print(f"<GridSearch> Training on {device}")
 
                             # loss function
                             criterion = torch.nn.MSELoss()
@@ -88,17 +96,18 @@ def obtain_parameters(
                             for epoch in range(grid_epochs):
                                 # adjust learning rate
                                 scheduler.step()
-                                torch.cuda.empty_cache()
+
+                                if device.type == "cuda":
+                                    torch.cuda.empty_cache()
+                                elif device.type == "mps":
+                                    torch.mps.empty_cache()
+
                                 # get the inputs & wrap them in tensor
                                 batch_idx = np.random.choice(np.linspace(0,train_data.shape[0]-1,train_data.shape[0]), 
                                                             size=batch_size,replace=False).astype('int')
 
-                                if GPU:
-                                    neural_batch = torch.tensor(train_data[batch_idx,:]).cuda()
-                                    img_batch = img_data[batch_idx,:].cuda()
-                                else:
-                                    neural_batch = torch.tensor(train_data[batch_idx,:])
-                                    img_batch = img_data[batch_idx,:]
+                                neural_batch = torch.tensor(train_data[batch_idx,:]).to(device)
+                                img_batch = img_data[batch_idx,:].to(device)
 
                                 # forward + backward + optimize
                                 tic = time.time()
@@ -106,7 +115,7 @@ def obtain_parameters(
                                 outputs = net(img_batch).squeeze()
 
                                 loss = criterion(outputs, neural_batch.float()) + smoothing_laplacian_loss(net.module.w_s, 
-                                                                                        torch.device("cuda:0" if GPU else "cpu"), 
+                                                                                        device=device, 
                                                                                         weight=smooth_weight) \
                                                                                 + sparse_weight * torch.norm(net.module.w_f,1)
                                 #Loss calculation: MSE + Laplacian + L1 (+ L2)
@@ -120,9 +129,13 @@ def obtain_parameters(
 
                                 # output & test
                                 if epoch % grid_save_epochs == grid_save_epochs - 1:
-                                    torch.cuda.empty_cache()
-                                    neural_batch = torch.tensor(train_data[batch_idx,:]).cuda()
-                                    img_batch = img_data[batch_idx,:].cuda()
+                                    if device.type == "cuda":
+                                        torch.cuda.empty_cache()
+                                    elif device.type == "mps":
+                                        torch.mps.empty_cache()
+
+                                    neural_batch = torch.tensor(train_data[batch_idx,:]).to(device)
+                                    img_batch = img_data[batch_idx,:].to(device)
                                     
                                     val_outputs = net(img_batch).squeeze()
                                     corrs = []
@@ -144,17 +157,24 @@ def obtain_parameters(
                             params.append([layer,learning_rate,smooth_weight,sparse_weight,weight_decay])
                             val_corrs.append(val_corr)
                             #print('======================')
-                            print(f'learning rate: {learning_rate}')
-                            print(f'smooth weight: {smooth_weight}')
-                            print(f'sparse weight: {sparse_weight}')
-                            print(f'weight decay: {weight_decay}')
-                            print(f'Validation corr: {val_corr:.3f}')
+                            # print(f'learning rate: {learning_rate}')
+                            # print(f'smooth weight: {smooth_weight}')
+                            # print(f'sparse weight: {sparse_weight}')
+                            # print(f'weight decay: {weight_decay}')
+                            # print(f'Validation corr: {val_corr:.3f}')
+                            pbar.set_description(
+                                f"layer={layer}, lr={learning_rate}, "
+                                f"smooth={smooth_weight}, sparse={sparse_weight}, wd={weight_decay}"
+                            )
+                            pbar.update(1)
                             #print('======')
             
             if debug: #debug mode to run only one iteration
                 print("debug mode: break after one backbone")
                 break
 
+        pbar.close()
+        
         # extract winning params
         val_corrs = np.array(val_corrs)
         layer = params[np.where(val_corrs==val_corrs.max())[0][0].astype('int')][0]
@@ -177,13 +197,14 @@ def obtain_parameters(
         pickle.dump(output,f) #save best hyperparameters as pkl files
         f.close()
     else:   
-        print('======================')
-        print('Backbone: ' + layer)
+        print('===========Parameters are loaded===========')
+        # print('Backbone:', layer)
         f = open(grid_filename,"rb") #load pre-found grid
         cc = pickle.load(f)
         val_corrs = cc['val_corrs']
         params = cc['params']
         all_layers =  np.asarray(params)[:,0]
+        # print('Available layers in grid search:', all_layers)
         val_corrs = np.array(val_corrs)
         max_layer = (np.max(val_corrs[all_layers == layer]))
         good_params = params[np.where(val_corrs==max_layer)[0][0].astype('int')]
@@ -193,13 +214,14 @@ def obtain_parameters(
         weight_decay = good_params[4]
         train_single_layer = True
 
-    return {
-        "learning_rate": learning_rate,
-        "smooth_weight": smooth_weight,
-        "sparse_weight": sparse_weight,
-        "weight_decay": weight_decay,
-        "layer": layer,
-        "train_single_layer": True,
-        "val_corrs": val_corrs,
-        "params": params
-    }
+    # print("layer in obtain_parameters: ", layer)
+    return (
+        learning_rate,
+        smooth_weight,
+        sparse_weight,
+        weight_decay,
+        layer,
+        train_single_layer,
+        val_corrs,
+        params
+    )

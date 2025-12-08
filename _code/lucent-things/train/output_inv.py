@@ -26,6 +26,9 @@ def run_validation_step(
     """
 
     # Forward pass
+    print("net device:", next(net.parameters()).device)
+    print("val_img_data:", val_img_data.dtype, val_img_data.device, val_img_data.shape)
+
     val_outputs = net(val_img_data).squeeze()
     val_loss = criterion(val_outputs, val_neural_data)
 

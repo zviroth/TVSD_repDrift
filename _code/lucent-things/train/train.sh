@@ -1,17 +1,29 @@
-DATA_PATH='/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/Data/monkeyF/v1/data_V1.pkl'
-LOSS_SAVE_PATH='/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/Results/lucent-things/monkeyF/v1/loss_figures.png'
-LAYER_FILENAME='/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/Data/results'
-CONFIG='/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/TVSD/_code/lucent-things/train/config/config.toml'
-LAYERS='/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/Data/model_configs/inceptionv1_layers.txt'
 
-OUTPUT_PATH='/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/Data/outputs'
+MONKEY='F'
+ROI='v1'
+
+DATA_PATH="/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/Data/processed_data/data_${MONKEY}_${ROI}.pkl"
+LOSS_SAVE_PATH="/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/Data/loss/loss_figures_${MONKEY}_${ROI}.png"
+SCORE_PATH="/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/Data/score/score_${MONKEY}_${ROI}.pkl"
+CONFIG='/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/TVSD/_code/lucent-things/train/config/config.toml'
+LAYERS_LIST='/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/Data/model_configs/inceptionv1_layers.txt'
+LAYER='layer3'
+
+#change based on the ROI and monkey IDs
+GRID_PATH="/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/Data/grid_results/params_${MONKEY}_${ROI}.pkl"
+
+OUTPUT_PATH="/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/Data/outputs/${MONKEY}_${ROI}.pt"
 
 python _code/lucent-things/train/train_neural_model.py \
     --data_path $DATA_PATH \
     --loss_save_path $LOSS_SAVE_PATH \
-    --layer_filename $LAYER_FILENAME \
+    --score_path $SCORE_PATH \
     --output_path $OUTPUT_PATH \
     --config $CONFIG \
-    --layers $LAYERS \
-    --grid_search \
-    --grid_debug
+    --layers_list $LAYERS_LIST \
+    --layer $LAYER \
+    --grid_output $GRID_PATH \
+    --layer_in_train 'mixed3a_1x1_pre_relu_conv' \
+    --grid_debug \
+    --train
+    # --grid_search
