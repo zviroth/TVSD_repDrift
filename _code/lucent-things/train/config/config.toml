@@ -1,6 +1,6 @@
 seed = 0
-nb_epochs = 10
-save_epochs = 10
+nb_epochs = 100
+save_epochs = 50
 grid_epochs = 3
 batch_size = 100
 lr_decay_gamma = 0.3333333333

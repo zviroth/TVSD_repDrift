@@ -1,0 +1,135 @@
+import argparse
+import sys
+from typing import List
+
+from . import npc
+
+
+def parse_args() -> argparse.Namespace:
+
+    args = argparse.ArgumentParser(description="NPC monkey inference-only script (from NPC_monkey.ipynb).")
+
+    # --- Data / identifiers ---
+    args.add_argument(
+        "--gen_path",
+        type=str,
+        required=True,
+        help="Base path to the experiment folder (same as notebook gen_path).",
+    )
+    args.add_argument(
+        "--monkey_names",
+        type=str,
+        nargs="+",
+        required=True,
+        help="Monkey names list. Must align with --roi_names length.",
+    )
+    args.add_argument(
+        "--roi_names",
+        type=str,
+        nargs="+",
+        required=True,
+        help="ROI names list. Must align with --monkey_names length.",
+    )
+
+    # --- Layers ---
+    args.add_argument(
+        "--layers",
+        type=str,
+        nargs="+",
+        required=True,
+        help=(
+            "Layer list used to pick the best layer. "
+            "This script follows notebook behavior: uses layers[1:] for plot_layer_corrs."
+        ),
+    )
+
+    # --- MEI / stimulus constants ---
+    args.add_argument("--seed", type=int, default=0, help="Random seed for MEI generation.")
+    args.add_argument("--pixperdeg", type=float, default=25.92, help="Pixels per degree.")
+    args.add_argument("--stim_size", type=int, default=500, help="Stimulus size (pixels).")
+    args.add_argument("--mask_size", type=int, default=128, help="Mask size (pixels).")
+    args.add_argument("--shift_x", type=int, default=100, help="Stimulus x-shift (pixels).")
+    args.add_argument("--shift_y", type=int, default=100, help="Stimulus y-shift (pixels).")
+
+    return args.parse_args()
+
+
+def main() -> int:
+    args = parse_args()
+
+    # -------------------------
+    # Input validation
+    # -------------------------
+    # Process:
+    # - ensure we can zip monkey_names and roi_names safely
+    if len(args.monkey_names) != len(args.roi_names):
+        print(
+            f"ERROR: --monkey_names (n={len(args.monkey_names)}) and --roi_names (n={len(args.roi_names)}) "
+            "must have the same length.",
+            file=sys.stderr,
+        )
+        return 2
+
+    gen_path: str = args.gen_path
+    monkey_names: List[str] = args.monkey_names
+    roi_names: List[str] = args.roi_names
+    layers: List[str] = args.layers
+
+    seed = args.seed
+    pixperdeg = args.pixperdeg
+    stim_size = args.stim_size
+    mask_size = args.mask_size
+    shift_x = args.shift_x
+    shift_y = args.shift_y
+
+    # -------------------------
+    # Inference loop (same flow as notebook)
+    # -------------------------
+    # Process:
+    # - per monkey/roi: pick best layer, load model, compute correlations, select good neurons,
+    #   fit gaussian RFs, then generate MEIs.
+    for monkey_name, roi in zip(monkey_names, roi_names):
+        print("======================")
+        print(f"Processing: {monkey_name}, {roi}")
+
+        # Pick best layer from correlations across layers
+        all_corrs, best_layer = npc.plot_layer_corrs(gen_path, monkey_name, layers, roi)
+
+        print("Best layer:", best_layer)
+
+        # Load trained model for that layer
+        monkey_model, n_neurons = npc.load_trained_model(gen_path, monkey_name, roi, best_layer)
+
+        # Compute validation correlations
+        device='mps'
+        corrs = npc.compute_val_corrs(gen_path, monkey_name, monkey_model, roi, device='mps')
+        monkey_model = monkey_model.to(device).eval()
+
+        # Select good neurons + RFs
+        goods, all_good_rfs = npc.good_neurons(monkey_model, n_neurons, corrs, make_plots=False)
+
+        _ = npc.gaussian_RFs(
+            gen_path,
+            all_good_rfs,
+            goods,
+            corrs,
+            all_corrs,
+            # seed,
+            pixperdeg,
+            stim_size,
+            mask_size,
+            monkey_model,
+            monkey_name,
+            roi,
+            shift_x,
+            shift_y,
+        )
+
+        # Generate MEIs
+        # npc.generate_MEIS(gen_path, monkey_model, monkey_name, goods, roi)
+
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

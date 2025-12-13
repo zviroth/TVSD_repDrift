@@ -36,6 +36,8 @@ def obtain_parameters(
     ):
     iter1_done = False
     if grid_search:
+
+        print('Starting grid search...')
         params = []
         val_corrs = []
 
@@ -45,6 +47,7 @@ def obtain_parameters(
             * len(smooth_weights)
             * len(sparse_weights)
             * len(weight_decays)
+            * grid_epochs
         )
         print(f"Total grid search combinations: {total_combos}")
         pbar = tqdm(total=total_combos)
@@ -56,6 +59,8 @@ def obtain_parameters(
                 for smooth_weight in smooth_weights:
                     for sparse_weight in sparse_weights:
                         for weight_decay in weight_decays:
+
+                            print(f"Current settings: layer={layer}, lr={learning_rate}, smooth={smooth_weight}, sparse={sparse_weight}, wd={weight_decay}")
                             
                             set_seed(seed)
                             if iter1_done:
@@ -73,8 +78,6 @@ def obtain_parameters(
                             net.initialize()
                             net = torch.nn.DataParallel(net)
                             net = net.to(device)
-
-                            print(f"<GridSearch> Training on {device}")
 
                             # loss function
                             criterion = torch.nn.MSELoss()
@@ -153,7 +156,6 @@ def obtain_parameters(
                                     cum_time = 0.0
                                     cum_loss = 0.0
 
-
                             params.append([layer,learning_rate,smooth_weight,sparse_weight,weight_decay])
                             val_corrs.append(val_corr)
                             #print('======================')
@@ -174,10 +176,12 @@ def obtain_parameters(
                 break
 
         pbar.close()
+
+        #task: save all val_corrs and params for each layers
         
         # extract winning params
         val_corrs = np.array(val_corrs)
-        layer = params[np.where(val_corrs==val_corrs.max())[0][0].astype('int')][0]
+        layer = params[np.where(val_corrs==val_corrs.max())[0][0].astype('int')][0] #extract best layer
         learning_rate = params[np.where(val_corrs==val_corrs.max())[0][0].astype('int')][1]
         smooth_weight = params[np.where(val_corrs==val_corrs.max())[0][0].astype('int')][2]
         sparse_weight = params[np.where(val_corrs==val_corrs.max())[0][0].astype('int')][3]
@@ -212,7 +216,6 @@ def obtain_parameters(
         smooth_weight = good_params[2]
         sparse_weight = good_params[3]
         weight_decay = good_params[4]
-        train_single_layer = True
 
     # print("layer in obtain_parameters: ", layer)
     return (
@@ -221,7 +224,6 @@ def obtain_parameters(
         sparse_weight,
         weight_decay,
         layer,
-        train_single_layer,
         val_corrs,
         params
     )

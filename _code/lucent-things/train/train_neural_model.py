@@ -57,6 +57,7 @@ parser = argparse.ArgumentParser(description="Simple argparse example")
 # positional argument (required by position)
 parser.add_argument("--data_path", type=str, required=True, help="all data")
 parser.add_argument("--grid_output", type=str, required=False, help="output path for Grid search")
+parser.add_argument("--grid_save_epochs", type=int, required=True, help="grid_save_epochs")
 parser.add_argument("--snapshot", type=str, required=False, help="snapshots")
 parser.add_argument("--loss_save_path", type=str, required=True, help="path to save loss figure")
 parser.add_argument("--score_path", type=str, required=True) #what is this for?
@@ -89,7 +90,6 @@ print(f"{args.layer} name used: ", layer_dict[args.layer])
 #load configs - hyperparameters
 with open(args.config, "rb") as f:
     cfg = tomllib.load(f)
-grid_save_epochs = cfg["grid_epochs"]
 lr_decay_step = 3*cfg["save_epochs"]
 backbone = cfg["backbone"]
 
@@ -119,6 +119,8 @@ print(f"Using device: {device}")
 # load data
 train_data, val_data, img_data, val_img_data, n_neurons = load_data(args.data_path, device)
 
+print("data is loaded!")
+
 # Grid search
 (
     learning_rate,
@@ -126,7 +128,6 @@ train_data, val_data, img_data, val_img_data, n_neurons = load_data(args.data_pa
     sparse_weight,
     weight_decay,
     layer,
-    train_single_layer,
     val_corrs,
     params
 ) = obtain_parameters(
@@ -145,8 +146,8 @@ train_data, val_data, img_data, val_img_data, n_neurons = load_data(args.data_pa
         batch_size=cfg["batch_size"],
         train_data=train_data,
         img_data=img_data,
-        grid_epochs=cfg["grid_epochs"],
-        grid_save_epochs=grid_save_epochs,
+        grid_epochs=cfg["grid_epochs"], #2, in the config
+        grid_save_epochs=args.grid_save_epochs,
         smoothing_laplacian_loss=smoothing_laplacian_loss,
         time=time,
         layer=args.layer_in_train,
@@ -177,10 +178,9 @@ cum_loss = 0.0 #total loss amounts
 val_neural_data = torch.tensor(val_data).to(device)
 
 #training
-# layer=args.layer_in_train
 if args.train: # model, wrapped in DataParallel and moved to 'device'
     pretrained_model = inceptionv1(pretrained=True) #load pretrained model
-    net = Model(pretrained_model,layer,n_neurons,device)
+    net = Model(pretrained_model,layer,n_neurons,device) #best layer from grid search is used to train mapping functions
     if load_snapshot:
         net.load_state_dict(torch.load(
             args.snapshot,
@@ -221,7 +221,7 @@ if args.train: # model, wrapped in DataParallel and moved to 'device'
 
     optimizer.step()
     for epoch in range(cfg["nb_epochs"]):
-        print("epochs: ", epoch)
+        print("epochs: ", epoch, cfg["nb_epochs"])
         # ------ Data preprocess ------ #
 
         #1. adjust learning rate based on epoch
@@ -269,6 +269,7 @@ if args.train: # model, wrapped in DataParallel and moved to 'device'
 
         #7. output & test
         if epoch % cfg["save_epochs"] == cfg["save_epochs"] - 1:
+            print("Running validation step...", epoch, cfg["save_epochs"]-1)
             corrs, cum_time, cum_loss = run_validation_step(
                 epoch = epoch,
                 cfg = cfg,
@@ -292,6 +293,9 @@ if args.train: # model, wrapped in DataParallel and moved to 'device'
     f.close()
 
     # save the weights, we're done!
+    args.output_path += f"F_v1_{layer}.pt"
+    print(f"saving final model to {args.output_path}")
+
     os.makedirs(os.path.dirname(args.output_path), exist_ok=True)
     if device.type == "cuda":
         torch.save(net.module.state_dict(), args.output_path)
