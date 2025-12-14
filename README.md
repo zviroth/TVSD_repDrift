@@ -1,4 +1,4 @@
-# Analysis to infer Receptive field of visual cortex
+# Analysis to estimate Receptive field of visual cortex
 
 ### Introduction
 This code is made based on this project(https://gin.g-node.org/paolo_papale/TVSD), used in the TVSD paper(https://doi.org/10.1016/j.neuron.2024.12.003).
@@ -44,7 +44,9 @@ RF_infer/RF_inference.sh
 
 ```
 
-### Showcase of the results (in progress)
+### Showcase of the results (on progress)
+Currently here shows the results from small trainings.
+
 - Loss function
 <img width="640" height="480" alt="loss_figures_F_v1" src="https://github.com/user-attachments/assets/f6eee2f8-8dc6-4c46-9c58-e6ffb27efa86" />
 
