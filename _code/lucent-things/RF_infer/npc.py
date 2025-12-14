@@ -30,67 +30,60 @@ from tqdm import tqdm
 from .helper import gaussian, moments, fitgaussian, load, gabor_patch, occlude_pic
 from .neural_model import Model
 
-def load_trained_model(gen_path,name,roi,layer = None, device='mps'):
-    if layer is None:
-        data_filename = gen_path + name + '/snapshots/grid_search_array'+ roi + '.pkl'
-        f = open(data_filename,"rb")
-        cc = pickle.load(f)
-        val_corrs = cc['val_corrs']
-        params = cc['params']
-        val_corrs = np.array(val_corrs)
-        layer = params[np.where(val_corrs==val_corrs.max())[0][0].astype('int')][0]
+def load_trained_model(train_score_path, model_path, name,roi,layer = None, device='mps'):
+   
+    # if layer is None:
+    #     data_filename = gen_path + name + '/snapshots/grid_search_array'+ roi + '.pkl'
+    #     f = open(data_filename,"rb")
+    #     cc = pickle.load(f)
+    #     val_corrs = cc['val_corrs']
+    #     params = cc['params']
+    #     val_corrs = np.array(val_corrs)
+    #     layer = params[np.where(val_corrs==val_corrs.max())[0][0].astype('int')][0]
     
     n_neurons = 0
-    layer_filename = gen_path + 'val_corr_'+ name + roi + '_' + layer + '.pkl'
-    layer_filename = '/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/Data/training/score/score_F_v1.pkl'
     
-    if isfile(layer_filename):
-        f = open(layer_filename,"rb")
+    #define variables based on the model train history
+    if isfile(train_score_path):
+        f = open(train_score_path,"rb")
         cc = pickle.load(f)
         val_corrs = np.array(cc['val_corrs'])
         n_neurons = len(val_corrs)
         print(f"retrieved parameters: n_neurons = {n_neurons}, layer = {layer}, val_corrs = {val_corrs.shape}")
         # n_neurons = 1344, layer = mixed3b, val_corrs = (1344,)
                 
-    if n_neurons == 0:
-        data_filename = gen_path + name + '/data_THINGS_array'+ roi +'_v1.pkl'
-        f = open(data_filename,"rb")
-        cc = pickle.load(f)
-        val_data = cc['val_data']
-        n_neurons = val_data.shape[1]
+    # if n_neurons == 0:
+    #     data_filename = gen_path + name + '/data_THINGS_array'+ roi +'_v1.pkl'
+    #     f = open(data_filename,"rb")
+    #     cc = pickle.load(f)
+    #     val_data = cc['val_data']
+    #     n_neurons = val_data.shape[1]
 
-    model_path = gen_path + name + '/snapshots/'+ name + roi + '_' + layer + '_neural_model.pt'
-    model_path = '/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/Data/training/model_outputs/F_v1_mixed3b.pt'
-
-
+    #load models based on the variables
     print("loading layer: ", layer, n_neurons) #mixed3b 1344
-    pretrained_model = inceptionv1(pretrained=True)
-    trained_model = Model(pretrained_model,layer,n_neurons,device=device)
+    pretrained_model = inceptionv1(pretrained=True) #pure Inception V1 model
+    trained_model = Model(pretrained_model,layer,n_neurons,device=device).eval() #Extract certain layer from Inception V1 model
 
-    #debug
-    # sd = torch.load(model_path, map_location="cpu")
-    sd = torch.load(model_path, map_location="mps")
-    for k in ["w_s", "w_f", "ann_bn.running_mean"]:
-        if k in sd:
-            print(k, sd[k].shape)
-        else:
-            matches = [kk for kk in sd.keys() if k.split(".")[0] in kk]
-            print(k, "NOT FOUND. similar:", matches[:10])
-    
-    trained_model.load_state_dict(torch.load(model_path,map_location=torch.device('cpu')))
-    trained_model = trained_model.to('mps').eval()
+    trained_model.load_state_dict(torch.load(model_path,map_location=torch.device('cpu'))) #first load model on CPU, to prevent error due to loading model first on MPS
+    trained_model = trained_model.to('mps') #then make sure the model is on the MPS
 
     return trained_model,n_neurons#,good_neurons
 
-def plot_layer_corrs(gen_path,name,layers,roi):
+def plot_layer_corrs(parameter_path,name,layers,roi,single=False):
+
+    if single:
+        f = open(parameter_path,"rb")
+        cc = pickle.load(f)
+        val_corrs = np.array(cc['val_corrs'])
+
+        return val_corrs, layers[0]
+
+
+
     all_corrs = []
     for layer in layers:
-        base_path='/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/Data/training/grid_results'
-        layer_filename = gen_path + 'val_corr_'+ name + roi + '_' + layer + '.pkl'
-        print("monkey_name:", name, " layer:", layer, "roi:", roi)
-        layer_filename = base_path + f'/params_{name}_{roi}.pkl'
-        #/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/Data/training/grid_results/params_F_v1.pkl
-        f = open(layer_filename,"rb")
+        # layer_filename = gen_path + 'val_corr_'+ name + roi + '_' + layer + '.pkl'
+        f = open(parameter_path,"rb")
         cc = pickle.load(f)
         val_corrs = cc['val_corrs']
         all_corrs.append(val_corrs)
@@ -115,19 +108,24 @@ def plot_layer_corrs(gen_path,name,layers,roi):
     
     return all_corrs, layer
 
-def compute_val_corrs(gen_path,name,trained_model,roi, device='mps'):
-    # data_filename = gen_path + name + '/data_THINGS_array'+ roi +'_v1.pkl'
-    data_filename = '/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/Data/processed_data/data_F_v1.pkl'
+def compute_val_corrs(data_filename,name,trained_model,roi, device='mps'):
+
+    #load preprocessed data
     f = open(data_filename,"rb")
     cc = pickle.load(f)
 
-    device='mps'
+    #load validation data
     val_img_data = cc['val_img'].to(device=device, dtype=torch.float32)
-    trained_model.inc_features.model.to(device)
-    print("debug in compute_val_corrs: ", val_img_data.device, next(trained_model.parameters()).device) #debug in compute_val_corrs:  mps:0 mps:0
-    val_outputs = trained_model(val_img_data).squeeze()
+    # trained_model.inc_features.model.to(device)
+
+    #compute model's output for validation data
+    with torch.no_grad():
+        val_outputs = trained_model(val_img_data).squeeze()
+
     val_data = cc['val_mua']
     corrs = []
+
+    #compare the output of model and real MUA data
     for n in range(val_outputs.shape[1]):
         corrs.append(np.corrcoef(val_outputs[:,n].cpu().detach().numpy(),val_data[:,n])[1,0])
     return corrs
@@ -139,7 +137,7 @@ def good_neurons(trained_model,n_neurons,corrs,make_plots=True):
     for n in range(n_neurons):
         trained_model_rf = np.abs(np.reshape(trained_model.w_s[n].squeeze().detach().cpu().numpy(),
                           [np.sqrt(trained_model.w_s.shape[2]).astype('int'),np.sqrt(trained_model.w_s.shape[2]).astype('int')]))
-        if corrs[n] > 0:
+        if corrs[n] > 0: #discussion: how to get good neurons for RF inference
             z += 1
             goods.append(n)
             trained_model_rf_norm = (trained_model_rf+np.abs(trained_model_rf.min()))/(np.abs(trained_model_rf.max())+np.abs(trained_model_rf.min()))
@@ -156,7 +154,7 @@ def good_neurons(trained_model,n_neurons,corrs,make_plots=True):
     all_good_rfs = np.array(all_good_rfs)
     return goods,all_good_rfs
 
-def gaussian_RFs(gen_path,all_good_rfs,goods,corrs,all_corrs,pixperdeg,stim_size,mask_size,trained_model,name,roi,shift_x=0,shift_y=0):
+def gaussian_RFs(save_path,all_good_rfs,goods,corrs,all_corrs,pixperdeg,stim_size,mask_size,trained_model,name,roi,shift_x=0,shift_y=0):
     centrex = []
     centrey = []
     szx = []
@@ -166,44 +164,92 @@ def gaussian_RFs(gen_path,all_good_rfs,goods,corrs,all_corrs,pixperdeg,stim_size
     sparsity = []
     all_feats = []
     pixperdeg_reduced = all_good_rfs[0].shape[0]/all_good_rfs*pixperdeg
+
+    #calculate the scale between RF dots and actual image pixels
     scaling_f = stim_size/all_good_rfs[0].shape[0]
+
+    #define mask to convert actuall image resolution to RF image resolution
     scaling_mask = mask_size/all_good_rfs[0].shape[0]
+
+    #define mask to convert vision degree into the actual space
     pixperdeg_reduced_mask = all_good_rfs[0].shape[0]/mask_size*pixperdeg
+
+    #calculate the center of vision, just assume the center of stimulus
     fovea_x = stim_size/2 - shift_x
     fovea_y = stim_size/2 - shift_y
-    ax = plt.gca()
-    ax.set_title('Spatial RFs:')
-    for n in range(len(goods)):
+
+    # ax = plt.gca()
+    # ax.set_title('Spatial RFs:')
+
+    #get common color range across neurons
+    global_vmax = np.max([np.max(np.abs(rf)) for rf in all_good_rfs])
+
+
+    for n in range(len(goods)): #estimate RF for each good neurons
 
         # fit 2d Gaussian to W_s
         data = all_good_rfs[n]
         params = fitgaussian(data)
         fit = gaussian(*params)
-        plt.imshow(data, cmap=plt.cm.gist_earth_r)
         (height, y, x, width_y, width_x) = params # x and y are shifted in img coords
-        circle = Ellipse((x, y), 2*1.65*width_x, 2*1.65*width_y, edgecolor='r', facecolor='None', clip_on=True)
-        ax.add_patch(circle)
+        #add new heatmap
+        show = np.abs(data)
+        fig, ax = plt.subplots(figsize=(4, 4))
+        
+        im = ax.imshow(show, cmap="viridis", vmin=0, vmax=global_vmax, interpolation="nearest")
+        fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04).set_label("|W_s| (higher = stronger RF contribution)")
+
+        yy_max, xx_max = np.unravel_index(np.argmax(show), show.shape)
+        ax.scatter([xx_max], [yy_max], marker="o", s=60, label="argmax", c='red')      # 最大値
+
+        # save calculated center of neurons' RF
+        cx = x * scaling_f - fovea_x
+        cy = fovea_y - y * scaling_f
+
+        sx = 2 * 1.65 * width_x * scaling_f
+        sy = 2 * 1.65 * width_y * scaling_f
+
+
+        print("heights: ", data.shape, y, x, width_y, width_x) #(28, 28) 10.444233206915472 75.25988058274143 7.422273266388511 37.01694386588111
+        print("cx, cy, sx, sy: ", cx, cy, sx, sy)
+        print("stim_size:", stim_size, "scaling_f:", scaling_f, "x/scaling_f:", x/scaling_f, "y/scaling_f:", y/scaling_f)
+
+        ax.set_title(f"good neuron {goods[n]}  RFmap strongest=({xx_max},{yy_max}), corr={corrs[n]}")
+        ax.set_xlabel("x (RF map px)")
+        ax.set_ylabel("y (RF map px)")
+
+        plt.show()
+
+        #red gaussian circles
+        # circle = Ellipse((x, y), 2*1.65*width_x, 2*1.65*width_y, edgecolor='r', facecolor='None', clip_on=True)
+        # ax.add_patch(circle)
+
+        #save calculated center of neurons' RF
         centrex.append(x*scaling_f-fovea_x)
         centrey.append(fovea_y-y*scaling_f)
+
+        #calculate the size of RF
         szx.append(2*1.65*width_x*scaling_f)
         szy.append(2*1.65*width_y*scaling_f)
+
+        #calculate the size of RF based on degree
         szdeg.append(np.mean((2*1.65*width_x/pixperdeg_reduced,2*1.65*width_y/pixperdeg_reduced)))
 
-        # create binary mask summing up the estimated 2d Gaussians (95% CI)
-        mask = np.zeros(shape=(mask_size,mask_size), dtype="bool")
-        circ = shapely.geometry.Point((x*scaling_mask,y*scaling_mask)).buffer(1)
-        ell  = shapely.affinity.scale(circ, 1.65*width_x*scaling_mask+pixperdeg_reduced_mask, 1.65*width_y*scaling_mask+pixperdeg_reduced_mask)
-        ell_coords = np.array(list(ell.exterior.coords))
-        cc, rr = polygon(ell_coords[:,0], ell_coords[:,1], mask.shape)
-        mask[rr,cc] = True
-        masks.append(mask)
+        # create binary mask summing up the estimated 2d Gaussians (95% CI) -> might be useful for further analysis!
+        # mask = np.zeros(shape=(mask_size,mask_size), dtype="bool")
+        # circ = shapely.geometry.Point((x*scaling_mask,y*scaling_mask)).buffer(1)
+        # ell  = shapely.affinity.scale(circ, 1.65*width_x*scaling_mask+pixperdeg_reduced_mask, 1.65*width_y*scaling_mask+pixperdeg_reduced_mask)
+        # ell_coords = np.array(list(ell.exterior.coords))
+        # cc, rr = polygon(ell_coords[:,0], ell_coords[:,1], mask.shape)
+        # mask[rr,cc] = True
+        # masks.append(mask)
         
+        #calculate the sparcity of W_s
         feats = trained_model.w_f[0,goods[n]].squeeze().detach().cpu().numpy()
         chn_spars = (1 - (((np.sum(np.abs(feats)) / len(feats)) ** 2) / (np.sum(np.abs(feats) ** 2) / len(feats)))) / (1 - (1 / len(feats)))
         sparsity.append(chn_spars)
         all_feats.append(feats)
 
-    plt.show()
     masks = np.array(masks)
     centrex = np.array(centrex)
     centrey = np.array(centrey)
@@ -244,7 +290,9 @@ def gaussian_RFs(gen_path,all_good_rfs,goods,corrs,all_corrs,pixperdeg,stim_size
              'szdeg':szdeg,
              'all_feats':all_feats,
              'sparsity':sparsity}
-    savemat(gen_path + name + roi + '_good_rfs' + '.mat', output)
+    
+    savemat(save_path, output) #save .mat file in set output paths
+
     return masks
 
 def generate_MEIS(gen_path,trained_model,name,goods=None,roi='',sign=1,batch_n=1):

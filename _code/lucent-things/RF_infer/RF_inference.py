@@ -83,50 +83,54 @@ def main() -> int:
     shift_y = args.shift_y
 
     # -------------------------
-    # Inference loop (same flow as notebook)
+    # Inference loop start
     # -------------------------
-    # Process:
-    # - per monkey/roi: pick best layer, load model, compute correlations, select good neurons,
-    #   fit gaussian RFs, then generate MEIs.
-    for monkey_name, roi in zip(monkey_names, roi_names):
-        print("======================")
-        print(f"Processing: {monkey_name}, {roi}")
+    
+    print("======================")
+    print(f"Processing: {args.monkey_names}, {args.roi_names}")
 
-        # Pick best layer from correlations across layers
-        all_corrs, best_layer = npc.plot_layer_corrs(gen_path, monkey_name, layers, roi)
+    # 0. set variables
+    data_filename = '/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/Data/processed_data/data_F_v1.pkl'
+    parameter_path = '/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/Data/training/grid_results/params_F_v1.pkl'
+    train_score_path = '/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/Data/training/score/score_F_v1.pkl'
+    model_path = '/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/Data/training/model_outputs/F_v1_mixed3b.pt'
+    device = 'mps'
 
-        print("Best layer:", best_layer)
 
-        # Load trained model for that layer
-        monkey_model, n_neurons = npc.load_trained_model(gen_path, monkey_name, roi, best_layer)
+    # 1. Pick best layer from correlations across layers
+    all_corrs, best_layer = npc.plot_layer_corrs(parameter_path, args.monkey_names, layers, args.roi_names, single=True) # In this implementation, only one score using certain layer is given, so this is not neccesary
+    print("Best layer:", all_corrs.shape, best_layer) #extract all tested parameters for the best layer, and name of the best layer
 
-        # Compute validation correlations
-        device='mps'
-        corrs = npc.compute_val_corrs(gen_path, monkey_name, monkey_model, roi, device='mps')
-        monkey_model = monkey_model.to(device).eval()
+    # 2. Load trained model for that layer
+    monkey_model, n_neurons = npc.load_trained_model(train_score_path, model_path, args.monkey_names, args.roi_names, best_layer)
+    
+    # 3. Compute validation correlations based on validation data, comparing the model's output and GT of MUA
+    corrs = npc.compute_val_corrs(data_filename, args.monkey_names, monkey_model, args.roi_names, device='mps')
 
-        # Select good neurons + RFs
-        goods, all_good_rfs = npc.good_neurons(monkey_model, n_neurons, corrs, make_plots=False)
+    # 4. Select good neurons which the trained model could infer its MUA properly from image latents, extracted from the best layer
+    goods, all_good_rfs = npc.good_neurons(monkey_model, n_neurons, corrs, make_plots=False)
 
-        _ = npc.gaussian_RFs(
-            gen_path,
-            all_good_rfs,
-            goods,
-            corrs,
-            all_corrs,
-            # seed,
-            pixperdeg,
-            stim_size,
-            mask_size,
-            monkey_model,
-            monkey_name,
-            roi,
-            shift_x,
-            shift_y,
-        )
+    print(f"{goods.shape[0]} neurons out of {n_neurons} neurons are used to infer the RF")
 
-        # Generate MEIs
-        # npc.generate_MEIS(gen_path, monkey_model, monkey_name, goods, roi)
+    _ = npc.gaussian_RFs(
+        gen_path,
+        all_good_rfs,
+        goods,
+        corrs,
+        all_corrs,
+        # seed,
+        pixperdeg,
+        stim_size,
+        mask_size,
+        monkey_model,
+        args.monkey_names,
+        args.roi_names,
+        shift_x,
+        shift_y,
+    )
+
+    # Generate MEIs
+    # npc.generate_MEIS(gen_path, monkey_model, monkey_name, goods, roi)
 
     return 0
 
