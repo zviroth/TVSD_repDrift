@@ -1,11 +1,16 @@
 # Analysis to estimate Receptive field of visual cortex
 
 ### Introduction
-This code is made based on this project(https://gin.g-node.org/paolo_papale/TVSD), used in the TVSD paper(https://doi.org/10.1016/j.neuron.2024.12.003).
-The code consists below features:
-- **Preprocess code**: the code does preprocess the THINGS image data and MUA data(support provided pre-processed data by authors). The code devide data into train and validation data. Curerntly just take 40 data for validation.
-- **Training code**: the code trains linear mapping model between image latents and MUA analysis averaged in time(therefore, 1 value). The image latents is retrieved from the certain layer of Inception V1 model. In the training, you can give multiple layers, and the code will train model based on the best layer to predict MUA value.
-- **RF inference code**: the code inference the Receptive Field, which visualize the spatial weights converting image latnets to the MUA value, optimized in the training.
+This repository builds upon the TVSD project(https://gin.g-node.org/paolo_papale/TVSD), which was introduced in the TVSD paper(Papale et al., Neuron, 2024; https://doi.org/10.1016/j.neuron.2024.12.003). The codebase provides a pipeline for estimating receptive fields (RFs) of visual cortical neurons(V1, V4, and IT) using image features extracted from InceptionV1 model and multi-unit activity (MUA) recordings. It consists of the following main components:
+
+- **Preprocessing**
+This module preprocesses the THINGS image dataset and the corresponding MUA data (either raw data or the preprocessed data provided by the authors). The data are split into training and validation sets; currently, 40 images are reserved for validation.
+
+- **Training**
+This module trains a linear mapping model between image latent representations and time-averaged MUA responses (a single scalar value per recording site). Image features are extracted from a specified layer of the Inception V1 model. Multiple layers can be provided, and the model automatically selects the layer that best predicts the MUA responses.
+
+- **Receptive Field (RF) Estimation**
+This module infers receptive fields by visualizing the spatial weights that map image features to predicted MUA responses. These spatial weights are learned during training and provide an estimate of the spatial receptive field structure of each recording site.
 
 ### How to run
 In this branch, I assume that you run the code on Macbook, using Apple silicon. In this code implementation, Macbook Pro, M3 silicon, 16GB VRAM worked.
@@ -30,15 +35,15 @@ gin get-content TVSD/monkeyF/THINGS_normMUA.mat #pre-processed MUA dataset
 
 # start analysis
 git clone https://github.com/chanyu867/MUA_analysis
+cd src
 
-# create train and validation data (modify path based on your environment)
-python MUA_analysis/_code/lucent-things/train/dataset/extract_data.py
+# create train and validation data (modify paths based on your environment)
+python train/dataset/extract_data.py
 
 # train model
 chmod u+x MUA_analysis/_code/lucent-things/train/train.sh
 
 # infer RF for each good neurons
-cd _code/lucent-things
 chmod u+x RF_infer/RF_inference.sh
 RF_infer/RF_inference.sh
 
@@ -47,8 +52,9 @@ RF_infer/RF_inference.sh
 ### Showcase of the results (on progress)
 Currently here shows the results from small trainings.
 
-- Loss function
+**Loss function plot of small model training: **
 <img width="640" height="480" alt="loss_figures_F_v1" src="https://github.com/user-attachments/assets/f6eee2f8-8dc6-4c46-9c58-e6ffb27efa86" />
 
-- Optimized spatial weights
-<img width="700" height="596" alt="Screenshot 2025-12-14 at 14 54 55" src="https://github.com/user-attachments/assets/36f9a32b-19a0-4c7a-8243-92a79e244741" />
+**Optimized spatial weights: **
+<img width="714" height="284" alt="Screenshot 2025-12-15 at 22 14 26" src="https://github.com/user-attachments/assets/dc722af9-234c-4c42-a915-441e0f6769d8" />
+
