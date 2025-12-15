@@ -49,12 +49,12 @@ RF_infer/RF_inference.sh
 
 ```
 
-### Showcase of the results (on progress)
+### Examples of outputs (in progress)
 Currently here shows the results from small trainings.
 
-**Loss function plot of small model training: **
+**Loss function plot of small model training:**
 <img width="640" height="480" alt="loss_figures_F_v1" src="https://github.com/user-attachments/assets/f6eee2f8-8dc6-4c46-9c58-e6ffb27efa86" />
 
-**Optimized spatial weights: **
+**Optimized spatial weights:**
 <img width="714" height="284" alt="Screenshot 2025-12-15 at 22 14 26" src="https://github.com/user-attachments/assets/dc722af9-234c-4c42-a915-441e0f6769d8" />
 
