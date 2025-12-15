@@ -43,7 +43,8 @@ cd src
 python train/dataset/extract_data.py
 
 # train model
-chmod u+x MUA_analysis/_code/lucent-things/train/train.sh
+chmod u+x train/train.sh
+train/train.sh
 
 # infer RF for each good neurons
 chmod u+x RF_infer/RF_inference.sh
