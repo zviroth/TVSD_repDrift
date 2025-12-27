@@ -67,8 +67,10 @@ parser.add_argument("--config", type=str, required=True)
 parser.add_argument("--layer", type=str, required=True)
 parser.add_argument("--layer_in_train", type=str, required=True)
 parser.add_argument("--train", action="store_true", help="enable training")
-parser.add_argument("--grid_search", action="store_true")
-parser.add_argument("--grid_debug", action="store_true")
+parser.add_argument("--use_grid_search", action="store_true")
+parser.add_argument("--debug", action="store_true")
+parser.add_argument("--use_Oputuna", action="store_true")
+
 
 args = parser.parse_args()
 #get layers' names
@@ -152,11 +154,13 @@ print("data is loaded!")
         time=time,
         layer=args.layer_in_train,
         grid_filename=args.grid_output,
-        grid_search=args.grid_search,
-        debug=args.grid_debug,
+        use_grid_search=args.use_grid_search,
+        use_Oputuna=args.use_Oputuna,
+        debug=args.debug,
 )
 print("layer before start training: ", layer, args.layer_in_train) 
 
+exit()
 #set variables for model training
 set_seed(cfg["seed"])
 # define loss function

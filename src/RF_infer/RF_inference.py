@@ -11,7 +11,7 @@ def parse_args() -> argparse.Namespace:
 
     # --- Data / identifiers ---
     args.add_argument(
-        "--gen_path",
+        "--RF_save_path",
         type=str,
         required=True,
         help="Base path to the experiment folder (same as notebook gen_path).",
@@ -50,6 +50,11 @@ def parse_args() -> argparse.Namespace:
     args.add_argument("--mask_size", type=int, default=128, help="Mask size (pixels).")
     args.add_argument("--shift_x", type=int, default=100, help="Stimulus x-shift (pixels).")
     args.add_argument("--shift_y", type=int, default=100, help="Stimulus y-shift (pixels).")
+    args.add_argument("--data_path", type=str, help="preprocessed data including MUA and images")
+    args.add_argument("--parameter_path", type=str, help="results from GridSearch")
+    args.add_argument("--train_score_path", type=str, help="score saved in the model training")
+    args.add_argument("--model_path", type=str, help="trained models")
+    args.add_argument("--device", type=str, help="device to run")
 
     return args.parse_args()
 
@@ -70,7 +75,7 @@ def main() -> int:
         )
         return 2
 
-    gen_path: str = args.gen_path
+    RF_save_path: str = args.RF_save_path
     monkey_names: List[str] = args.monkey_names
     roi_names: List[str] = args.roi_names
     layers: List[str] = args.layers
@@ -113,7 +118,7 @@ def main() -> int:
     print(f"{goods.shape[0]} neurons out of {n_neurons} neurons are used to infer the RF")
 
     _ = npc.gaussian_RFs(
-        gen_path,
+        RF_save_path,
         all_good_rfs,
         goods,
         corrs,

@@ -137,7 +137,7 @@ def good_neurons(trained_model,n_neurons,corrs,make_plots=True):
     for n in range(n_neurons):
         trained_model_rf = np.abs(np.reshape(trained_model.w_s[n].squeeze().detach().cpu().numpy(),
                           [np.sqrt(trained_model.w_s.shape[2]).astype('int'),np.sqrt(trained_model.w_s.shape[2]).astype('int')]))
-        if corrs[n] > 0: #discussion: how to get good neurons for RF inference
+        if corrs[n] > 0.0: #discussion: how to get good neurons for RF inference
             z += 1
             goods.append(n)
             trained_model_rf_norm = (trained_model_rf+np.abs(trained_model_rf.min()))/(np.abs(trained_model_rf.max())+np.abs(trained_model_rf.min()))
@@ -154,9 +154,11 @@ def good_neurons(trained_model,n_neurons,corrs,make_plots=True):
     all_good_rfs = np.array(all_good_rfs)
     return goods,all_good_rfs
 
-def gaussian_RFs(save_path,all_good_rfs,goods,corrs,all_corrs,pixperdeg,stim_size,mask_size,trained_model,name,roi,shift_x=0,shift_y=0):
+def gaussian_RFs(RF_save_path,all_good_rfs,goods,corrs,all_corrs,pixperdeg,stim_size,mask_size,trained_model,name,roi,shift_x=0,shift_y=0):
     centrex = []
     centrey = []
+    centrex_Ws = []
+    centrey_Ws = []
     szx = []
     szy = []
     szdeg = []
@@ -178,13 +180,21 @@ def gaussian_RFs(save_path,all_good_rfs,goods,corrs,all_corrs,pixperdeg,stim_siz
     fovea_x = stim_size/2 - shift_x
     fovea_y = stim_size/2 - shift_y
 
+    #calculate the center of vision in Ws coordinate space
+    print("all_good_rfs[0].shape[0]: ", all_good_rfs[0].shape[0])
+    fovea_x_Ws = all_good_rfs[0].shape[0]/2
+    fovea_y_Ws = all_good_rfs[0].shape[0]/2
+
     # ax = plt.gca()
     # ax.set_title('Spatial RFs:')
 
     #get common color range across neurons
     global_vmax = np.max([np.max(np.abs(rf)) for rf in all_good_rfs])
 
+    print(f"Estimate {len(goods)} neurons' RF fields")
 
+
+    print("stim_size:", stim_size, "scaling_f:", scaling_f)
     for n in range(len(goods)): #estimate RF for each good neurons
 
         # fit 2d Gaussian to W_s
@@ -192,41 +202,59 @@ def gaussian_RFs(save_path,all_good_rfs,goods,corrs,all_corrs,pixperdeg,stim_siz
         params = fitgaussian(data)
         fit = gaussian(*params)
         (height, y, x, width_y, width_x) = params # x and y are shifted in img coords
+        print("values from params: ", x, y, width_y, width_x)
         #add new heatmap
         show = np.abs(data)
         fig, ax = plt.subplots(figsize=(4, 4))
         
-        im = ax.imshow(show, cmap="viridis", vmin=0, vmax=global_vmax, interpolation="nearest")
+        im = ax.imshow(show, cmap="viridis", interpolation="nearest")
         fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04).set_label("|W_s| (higher = stronger RF contribution)")
 
         yy_max, xx_max = np.unravel_index(np.argmax(show), show.shape)
-        ax.scatter([xx_max], [yy_max], marker="o", s=60, label="argmax", c='red')      # 最大値
+        # ax.scatter([xx_max], [yy_max], marker="o", s=60, label="argmax", c='red')      # 最大値
 
         # save calculated center of neurons' RF
         cx = x * scaling_f - fovea_x
         cy = fovea_y - y * scaling_f
 
+        cx_Ws = x - fovea_x_Ws
+        cy_Ws = fovea_y_Ws - y
+
         sx = 2 * 1.65 * width_x * scaling_f
         sy = 2 * 1.65 * width_y * scaling_f
 
 
-        print("heights: ", data.shape, y, x, width_y, width_x) #(28, 28) 10.444233206915472 75.25988058274143 7.422273266388511 37.01694386588111
-        print("cx, cy, sx, sy: ", cx, cy, sx, sy)
-        print("stim_size:", stim_size, "scaling_f:", scaling_f, "x/scaling_f:", x/scaling_f, "y/scaling_f:", y/scaling_f)
-
+        # print("heights: ", data.shape, y, x, width_y, width_x) #(28, 28) 10.444233206915472 75.25988058274143 7.422273266388511 37.01694386588111
+        # print("cx, cy, sx, sy: ", cx, cy, sx, sy)
+    
         ax.set_title(f"good neuron {goods[n]}  RFmap strongest=({xx_max},{yy_max}), corr={corrs[n]}")
         ax.set_xlabel("x (RF map px)")
         ax.set_ylabel("y (RF map px)")
 
-        plt.show()
 
-        #red gaussian circles
-        # circle = Ellipse((x, y), 2*1.65*width_x, 2*1.65*width_y, edgecolor='r', facecolor='None', clip_on=True)
-        # ax.add_patch(circle)
+        # plot gaussian circles in red
+        circle = Ellipse((x, y), 2*1.65*width_x, 2*1.65*width_y, edgecolor='r', facecolor='None', clip_on=False)
+        ax.add_patch(circle)
+
+        #make plot visible for Gaussian fitted circle
+        pad = 1.0 
+        w = 2 * 1.65 * width_x
+        h = 2 * 1.65 * width_y
+        xmin = x - w/2 - pad
+        xmax = x + w/2 + pad
+        ymin = y - h/2 - pad
+        ymax = y + h/2 + pad
+        ax.set_xlim(min(-0.5, xmin), max(show.shape[1]-0.5, xmax))
+        ax.set_ylim(max(show.shape[0]-0.5, ymax), min(-0.5, ymin))
+
+        # print(f"Estimated center of RF in Gaussian fit is {x} and {y}")
 
         #save calculated center of neurons' RF
-        centrex.append(x*scaling_f-fovea_x)
-        centrey.append(fovea_y-y*scaling_f)
+        centrex.append(cx)
+        centrey.append(cy)
+
+        centrex_Ws.append(cx_Ws)
+        centrey_Ws.append(cy_Ws)
 
         #calculate the size of RF
         szx.append(2*1.65*width_x*scaling_f)
@@ -236,19 +264,35 @@ def gaussian_RFs(save_path,all_good_rfs,goods,corrs,all_corrs,pixperdeg,stim_siz
         szdeg.append(np.mean((2*1.65*width_x/pixperdeg_reduced,2*1.65*width_y/pixperdeg_reduced)))
 
         # create binary mask summing up the estimated 2d Gaussians (95% CI) -> might be useful for further analysis!
-        # mask = np.zeros(shape=(mask_size,mask_size), dtype="bool")
-        # circ = shapely.geometry.Point((x*scaling_mask,y*scaling_mask)).buffer(1)
-        # ell  = shapely.affinity.scale(circ, 1.65*width_x*scaling_mask+pixperdeg_reduced_mask, 1.65*width_y*scaling_mask+pixperdeg_reduced_mask)
-        # ell_coords = np.array(list(ell.exterior.coords))
-        # cc, rr = polygon(ell_coords[:,0], ell_coords[:,1], mask.shape)
-        # mask[rr,cc] = True
-        # masks.append(mask)
+        mask = np.zeros(shape=(mask_size,mask_size), dtype="bool")
+        #convert x and y(center of image?) into the RF resolution
+        circ = shapely.geometry.Point((x*scaling_mask,y*scaling_mask)).buffer(1)
+        #scale the circule
+        ell  = shapely.affinity.scale(circ, 1.65*width_x*scaling_mask+pixperdeg_reduced_mask, 1.65*width_y*scaling_mask+pixperdeg_reduced_mask)
+        #extract the edge of defined RF circle
+        ell_coords = np.array(list(ell.exterior.coords))
+        #retrieve the coordinate of extraced RF circle edge
+        cc, rr = polygon(ell_coords[:,0], ell_coords[:,1], mask.shape)
+
+        mask[rr,cc] = True
+        masks.append(mask)
         
         #calculate the sparcity of W_s
         feats = trained_model.w_f[0,goods[n]].squeeze().detach().cpu().numpy()
         chn_spars = (1 - (((np.sum(np.abs(feats)) / len(feats)) ** 2) / (np.sum(np.abs(feats) ** 2) / len(feats)))) / (1 - (1 / len(feats)))
         sparsity.append(chn_spars)
         all_feats.append(feats)
+        plt.show()
+
+    plt.close('all')
+
+    from .plot_RF import plot_all_RF
+    plot_all_RF(cx=centrex_Ws, cy=centrey_Ws)
+
+    #save estimated neurons' RF center
+    save_path_npy = '/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/Data/RF_estimation/rf_centers_fovea.npy'
+    np.save(save_path_npy, {"cx": np.asarray(centrex), "cy": np.asarray(centrey)})
+    print("saved:", save_path_npy)
 
     masks = np.array(masks)
     centrex = np.array(centrex)
@@ -262,7 +306,7 @@ def gaussian_RFs(save_path,all_good_rfs,goods,corrs,all_corrs,pixperdeg,stim_siz
      # plot:
     labels = ['Sparsity index','Frequency (neurons)','']
     c = '#3399ff'
-    xline = [np.nanmedian(sparsity)]
+    xline = [np.nanmedian(sparsity)] #display median of sparcity
     fig1, ax = plt.subplots()
     ax.hist(sparsity,bins=10,color=c)
     if len(xline) != 0:
@@ -291,7 +335,7 @@ def gaussian_RFs(save_path,all_good_rfs,goods,corrs,all_corrs,pixperdeg,stim_siz
              'all_feats':all_feats,
              'sparsity':sparsity}
     
-    savemat(save_path, output) #save .mat file in set output paths
+    savemat(RF_save_path, output) #save .mat file in set output paths
 
     return masks
 
