@@ -344,8 +344,8 @@ if train_single_layer:
         # output & test
         if epoch % save_epochs == save_epochs - 1:
 
-            val_outputs = net(val_img_data).squeeze()
-            val_loss = criterion(val_outputs, val_neural_data)
+            val_outputs = net(val_img_data).squeeze() #img feature
+            val_loss = criterion(val_outputs, val_neural_data) 
             corrs = []
             for n in range(val_outputs.shape[1]):
                 corrs.append(np.corrcoef(val_outputs[:,n].cpu().detach().numpy(),val_data[:,n])[1,0])

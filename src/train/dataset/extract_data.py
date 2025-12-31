@@ -7,16 +7,40 @@ import torch
 from torchvision import datasets, transforms
 import sys
 import toml
-
+import random
 from load_mat import load_mat_file, retrieve_exp_imgs
 
+def split_test_train(image_ids, train_mua, test_percent = 0.2, seed = 42):
+
+    # --- 1) split indices (keys) with shuffle ---
+    keys = list(image_ids.keys())
+    random.Random(seed).shuffle(keys)
+
+    n_total = len(keys)
+    n_test = round(n_total * test_percent)
+
+    test_idx  = keys[:n_test]
+    train_idx = keys[n_test:]   # remainder
+
+    # --- 2) split image_ids dict using the same indices ---
+    test_image_ids  = {k: image_ids[k] for k in test_idx}
+    train_image_ids = {k: image_ids[k] for k in train_idx}
+
+    test_mua  = train_mua[test_idx]    # advanced indexing
+    train_mua = train_mua[train_idx]
+
+    print("data length: ", len(test_image_ids), len(train_image_ids), test_mua.shape, train_mua.shape)
+
+    return test_image_ids, train_image_ids, test_mua, train_mua
+
 #retrieve settings
-toml_path = '_code/lucent-things/train/dataset/monkeyF_map.toml'
+toml_path = "/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/MUA_analysis/src/train/config/config.toml"
 base_path = '/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis'
 cfg = toml.load(toml_path)
-ROI = 'V1'
+ROI = 'IT'
+MONKEY_ID = 'F'
 THINGS_path = base_path + '/TVSD/THINGS/object_images'
-output_path = f'{base_path}/Data/monkeyF/v1/data_{ROI}.pkl'
+output_path = f'{base_path}/Data/processed_data/data_{MONKEY_ID}_{ROI}.pkl'
 
 #load all normalized data
 data = load_mat_file('/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/TVSD/monkeyF/THINGS_normMUA.mat')
@@ -24,32 +48,25 @@ print(data.keys())
 
 #extract training data from specific ROI
 index_start, index_end = cfg["map"][ROI]
+print(f"data of ROI:{ROI} are from {index_start} to {index_end}")
 train_mua = data['train_MUA'][:, index_start-1:index_end]
 n_neurons = train_mua.shape[1]
-print(f"{ROI} data shape: {train_mua.shape}")
+print(f"{ROI} train data shape: {train_mua.shape}")
 
 #extract test data from specific ROI
 index_start, index_end = cfg["map"][ROI]
 test_mua = data['test_MUA'][:, index_start-1:index_end]
 n_neurons = train_mua.shape[1]
-print(f"{ROI} data shape: {test_mua.shape}") #already sorted to match "things_imgs.mat"
+print(f"{ROI} test data shape: {test_mua.shape}. as averaged and normalized response to each test stimulus, the length of data should be 100") #already sorted to match "things_imgs.mat", (100, 512)
 
 #retrieve image ID corresponding to the data
 imgs_path = '/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/TVSD/THINGS/object_images'
 image_ids = load_mat_file('/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/TVSD/monkeyF/_logs/things_imgs.mat', mode='hdf5storage', data_type='train_imgs', base_path=THINGS_path)
+#define test data fro train data, and train data
+train_test_image_ids, train_image_ids, train_test_mua, train_mua = split_test_train(image_ids, train_mua, test_percent = 0.2, seed = 42)
+#define test data(repetitive images)
 test_image_ids = load_mat_file('/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/TVSD/monkeyF/_logs/things_imgs.mat', mode='hdf5storage', data_type='test_imgs', base_path=THINGS_path)
 
-#simply split data into train and val for image
-val_image_ids  = {k: v for k, v in image_ids.items() if k < 40}
-train_image_ids  = {k: v for k, v in image_ids.items() if k >= 40}
-
-print(len(train_image_ids))
-print(test_image_ids[0])
-
-#load validation data
-val_mua = train_mua[:40] #simply split data into train and val for MUA
-train_mua = train_mua[40:]
-val_imgs_path = '/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/TVSD/THINGS/val' #dummy, task: neet to implement!
 
 #pre-process for image dataset
 transform = transforms.Compose([transforms.Resize(224), #resize
@@ -61,13 +78,16 @@ transform = transforms.Compose([transforms.Resize(224), #resize
 import time
 start = time.time()
 train_img, train_labels = retrieve_exp_imgs(exp_img_dict=train_image_ids, imgs_path=imgs_path, transform=transform) #dummy
-val_img, val_labels = retrieve_exp_imgs(exp_img_dict=val_image_ids, imgs_path=imgs_path, transform=transform)
+train_test_img, train_test_labels = retrieve_exp_imgs(exp_img_dict=train_test_image_ids, imgs_path=imgs_path, transform=transform)
 test_img, test_labels = retrieve_exp_imgs(exp_img_dict=test_image_ids, imgs_path=imgs_path, transform=transform)
 print("image retrieval time: ", time.time() - start)
+print("test_labels: ", train_test_img.shape, train_test_labels.shape, train_test_mua.shape)
+print("test_labels: ", test_img.shape, test_labels.shape, test_mua.shape)
 
-print("data retrival results: ", train_mua.shape, train_img.shape, test_mua.shape, test_img.shape, val_mua.shape, val_img.shape) #torch.Size([100, 3, 224, 224]) torch.Size([100])
-output = {'train_img':train_img, 'val_img':val_img, 'test_img':train_img,
-          'train_mua':train_mua, 'val_mua':val_mua, 'test_mua':test_mua}
+print("data retrival results: ", train_mua.shape, train_img.shape, test_mua.shape, test_img.shape, train_test_mua.shape, train_test_img.shape) #torch.Size([100, 3, 224, 224]) torch.Size([100])
+output = {'train_img':train_img, 'train_test_img':train_test_img, 'test_img':train_img,
+          'train_mua':train_mua, 'train_test_mua':train_test_mua, 'test_mua':test_mua,
+          'train_labels':train_labels, 'train_test_labels':train_test_labels, 'test_labels':test_labels}
 
 
 f = open(output_path,"wb")

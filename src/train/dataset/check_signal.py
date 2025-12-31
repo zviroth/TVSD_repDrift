@@ -1,0 +1,160 @@
+import os
+import h5py
+import pickle
+import numpy as np
+
+import torch
+from torchvision import datasets, transforms
+import sys
+import toml
+import random
+from .load_mat import load_mat_file
+
+import matplotlib.pyplot as plt
+
+def get_good_neurons(data, ROI, reliab_threshold=0.3):
+
+    # Load all normalized data
+    all_data = load_mat_file('/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/TVSD/monkeyF/THINGS_normMUA.mat')
+
+    # Get reliability threshold for the specified ROI
+    toml_path = "/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/MUA_analysis/src/train/config/config.toml"
+    cfg = toml.load(toml_path)
+    index_start, index_end = cfg["map"][ROI]
+    print(f"data of ROI:{ROI} are from {index_start} to {index_end}")
+
+    reliab = all_data['reliab'][:, index_start-1:index_end]
+    mean_reliab = np.mean(reliab, axis=0)  # shape: (n_neurons,)
+
+    channel_mask = mean_reliab >= reliab_threshold
+
+    print(f"data[:, channel_mask]: ", data.shape, data[:, channel_mask].shape)
+
+    return data[:, channel_mask]
+
+def _to_1d_per_channel(x, name="metric"):
+    """
+    Convert various TVSD metric shapes into a 1D array (#channels,).
+    Supported:
+      - (days, channels): returns mean across days
+      - (pairs, channels): returns mean across pairs (e.g., reliab has 435 pairs)
+      - (channels, 1) or (channels,): returns squeezed
+      - (1, channels): returns squeezed
+    """
+    x = np.asarray(x)
+
+    if x.ndim == 1:
+        return x
+
+    if x.ndim == 2:
+        # (channels, 1)
+        if x.shape[1] == 1:
+            return x[:, 0]
+        # (1, channels)
+        if x.shape[0] == 1:
+            return x[0, :]
+
+        # return x.max(axis=0)
+        return x.mean(axis=0)
+
+    raise ValueError(f"{name}: unsupported shape {x.shape}")
+
+def plot_metric_bar(metric, title, threshold=None, figsize=(14, 4), ymax=None):
+
+    y = _to_1d_per_channel(metric, name=title)
+    x = np.arange(len(y))
+
+    plt.figure(figsize=figsize)
+    plt.bar(x, y)
+    plt.xlabel("Channel")
+    plt.ylabel(title)
+
+    if threshold is not None:
+        plt.axhline(threshold, linestyle="--", color="red")
+        plt.text(x[0], threshold, f" threshold={threshold}", va="bottom")
+
+    if ymax is not None:
+        plt.ylim(0, ymax)
+
+    plt.title(title)
+    plt.tight_layout()
+    # plt.show()
+    plt.savefig(f"/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/Data/signal_quality/{title.replace(' ', '_')}.png")
+
+
+def split_test_train(image_ids, train_mua, test_percent = 0.2, seed = 42):
+
+    # --- 1) split indices (keys) with shuffle ---
+    keys = list(image_ids.keys())
+    random.Random(seed).shuffle(keys)
+
+    n_total = len(keys)
+    n_test = round(n_total * test_percent)
+
+    test_idx  = keys[:n_test]
+    train_idx = keys[n_test:]   # remainder
+
+    # --- 2) split image_ids dict using the same indices ---
+    test_image_ids  = {k: image_ids[k] for k in test_idx}
+    train_image_ids = {k: image_ids[k] for k in train_idx}
+
+    test_mua  = train_mua[test_idx]    # advanced indexing
+    train_mua = train_mua[train_idx]
+
+    print("data length: ", len(test_image_ids), len(train_image_ids), test_mua.shape, train_mua.shape)
+
+    return test_image_ids, train_image_ids, test_mua, train_mua
+
+# #retrieve settings
+# toml_path = "/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/MUA_analysis/src/train/config/config.toml"
+# base_path = '/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis'
+# cfg = toml.load(toml_path)
+# MONKEY_ID = 'F'
+
+# #load all normalized data
+# data = load_mat_file('/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/TVSD/monkeyF/THINGS_normMUA.mat')
+# get_good_neurons(data=data['train_MUA'], ROI='V1', reliab_threshold=0.3)
+# # print(data.keys())
+
+
+# train_SNR = data['SNR']
+# train_SNR_max = data['SNR_max']
+# train_reliab = data['reliab']
+# train_oracle = data['oracle']
+# n_neurons = train_SNR.shape[1]
+# print(f"train data shape: {train_SNR.shape}, {train_reliab.shape}, {train_oracle.shape}, {train_SNR_max.shape}") #(4, 320), (435, 320), (1024, 1)
+
+# #extract test data from specific ROI
+# test_SNR = data['SNR']
+# test_SNR_max = data['SNR_max']
+# test_reliab = data['reliab']
+# test_oracle = data['oracle']
+# print(f"test data shape: {test_SNR.shape}, {test_reliab.shape}, {test_oracle.shape}") #(4, 320), (435, 320), (1024, 1)
+# thresholds = {"SNR": 2.0, "reliab": 0.3, "oracle": 0.2}
+
+# plot_metric_bar(train_SNR,
+#                     title=f"train: SNR (mean across days)",
+#                     threshold=thresholds.get("SNR", None))
+# plot_metric_bar(train_SNR_max,
+#                     title=f"train: SNR_max (mean across days)",
+#                     threshold=thresholds.get("SNR", None))
+# plot_metric_bar(train_reliab,
+#                     title=f"train: reliability (mean across 435 pairs)",
+#                     threshold=thresholds.get("reliab", None))
+# plot_metric_bar(train_oracle,
+#                     title=f"train: oracle (per channel)",
+#                     threshold=thresholds.get("oracle", None))
+
+# plot_metric_bar(test_SNR,
+#                     title=f"test: SNR (mean across days)",
+#                     threshold=thresholds.get("SNR", None))
+# plot_metric_bar(test_SNR_max,
+#                     title=f"test: SNR_max (mean across days)",
+#                     threshold=thresholds.get("SNR", None))
+# plot_metric_bar(test_reliab,
+#                     title=f"test: reliability (mean across 435 pairs)",
+#                     threshold=thresholds.get("reliab", None))
+# plot_metric_bar(test_oracle,
+#                     title=f"test: oracle (per channel)",
+#                     threshold=thresholds.get("oracle", None))
+

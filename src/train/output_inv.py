@@ -11,7 +11,6 @@ def run_validation_step(
     net,
     val_img_data,
     val_neural_data,
-    val_data,
     criterion,
     cum_time,
     cum_loss,
@@ -27,17 +26,19 @@ def run_validation_step(
 
     # Forward pass
     print("net device:", next(net.parameters()).device)
-    print("val_img_data:", val_img_data.dtype, val_img_data.device, val_img_data.shape)
+    print("val_img_data:", val_img_data.dtype, val_img_data.device, val_neural_data.dtype, val_neural_data.device) #val_img_data: torch.float32 mps:0 torch.float32 mps:0
 
     val_outputs = net(val_img_data).squeeze()
     val_loss = criterion(val_outputs, val_neural_data)
+
+    print("val_outputs: ", val_outputs[:,0].shape, val_neural_data[:,0].shape) #val_outputs:  torch.Size([40]) torch.Size([40])
 
     # Correlation metric
     corrs = []
     for n in range(val_outputs.shape[1]):
         corrs.append(np.corrcoef(
             val_outputs[:, n].cpu().detach().numpy(),
-            val_data[:, n])[1, 0]
+            val_neural_data[:, n].cpu().detach().numpy())[1, 0]
         )
 
     val_corr = np.median(corrs)

@@ -37,24 +37,32 @@ def to_float32(x):
         else:
             raise ValueError("Input must be a numpy array or a torch tensor.")
 
-def load_data(data_filename, device):
+def load_data(data_filename, device, ROI, threshold):
     f = open(data_filename,"rb")
     cc = pickle.load(f)
 
+    #load data
     train_data = to_float32(cc['train_mua'])
-    val_data = to_float32(cc['val_mua'])
-    img_data = to_float32(cc['train_img'])
-    val_img_data = to_float32(cc['val_img'])
+    train_test_data = to_float32(cc['train_test_mua'])
+    train_img = to_float32(cc['train_img'])
+    train_test_img = to_float32(cc['train_test_img'])
+
+    #retrieve neurons passing given thresholds
+    from dataset.check_signal import get_good_neurons
+    train_data = get_good_neurons(train_data, ROI, reliab_threshold=threshold)
+    train_test_data = get_good_neurons(train_test_data, ROI, reliab_threshold=threshold)
 
     n_neurons = train_data.shape[1]
 
-    return train_data, val_data, img_data, val_img_data, n_neurons
+    return train_data, train_test_data, train_img, train_test_img, n_neurons
 
 
 
 parser = argparse.ArgumentParser(description="Simple argparse example")
 
 # positional argument (required by position)
+parser.add_argument("--ROI", type=str, required=True)
+parser.add_argument("--monkey_ID", type=str, required=True)
 parser.add_argument("--data_path", type=str, required=True, help="all data")
 parser.add_argument("--grid_output", type=str, required=False, help="output path for Grid search")
 parser.add_argument("--grid_save_epochs", type=int, required=True, help="grid_save_epochs")
@@ -65,11 +73,11 @@ parser.add_argument("--layers_list", type=str, required=True, help="layers's nam
 parser.add_argument("--output_path", type=str, required=True)
 parser.add_argument("--config", type=str, required=True)
 parser.add_argument("--layer", type=str, required=True)
-parser.add_argument("--layer_in_train", type=str, required=True)
 parser.add_argument("--train", action="store_true", help="enable training")
 parser.add_argument("--use_grid_search", action="store_true")
 parser.add_argument("--debug", action="store_true")
 parser.add_argument("--use_Oputuna", action="store_true")
+parser.add_argument("--use_CV", action="store_true")
 
 
 args = parser.parse_args()
@@ -119,9 +127,8 @@ print(f"Using device: {device}")
 
 # snapshot_pattern = gen_path + monkey_name + '/snapshots/neural_model_{backbone}_{layer}.pt'
 # load data
-train_data, val_data, img_data, val_img_data, n_neurons = load_data(args.data_path, device)
-
-print("data is loaded!")
+reliab_threshold = 0.3
+train_data, train_test_data, train_img, train_test_img, n_neurons = load_data(args.data_path, device, args.ROI, reliab_threshold)
 
 # Grid search
 (
@@ -147,22 +154,24 @@ print("data is loaded!")
         lr_decay_gamma=cfg["lr_decay_gamma"],
         batch_size=cfg["batch_size"],
         train_data=train_data,
-        img_data=img_data,
+        img_data=train_img,
         grid_epochs=cfg["grid_epochs"], #2, in the config
         grid_save_epochs=args.grid_save_epochs,
         smoothing_laplacian_loss=smoothing_laplacian_loss,
         time=time,
-        layer=args.layer_in_train,
         grid_filename=args.grid_output,
         use_grid_search=args.use_grid_search,
         use_Oputuna=args.use_Oputuna,
+        use_CV=args.use_CV,
         debug=args.debug,
 )
-print("layer before start training: ", layer, args.layer_in_train) 
 
-exit()
-#set variables for model training
+if args.train is False:
+    print("Hyper parameter searching is done. Exiting program here.")
+
+print("selected parameters for training: ", [learning_rate, smooth_weight, sparse_weight, weight_decay,layer])
 set_seed(cfg["seed"])
+
 # define loss function
 criterion = torch.nn.MSELoss()
 
@@ -175,11 +184,13 @@ axis.set_yscale('log')
 plt_line, = axis.plot([], [])
 
 #define investigation variables
-cum_time = 0.0 #time for iteration
+cum_time = 0.0 #time for iterationgrid_epochs
 cum_time_data = 0.0 #time to take loading data
 cum_loss = 0.0 #total loss amounts
 
-val_neural_data = torch.tensor(val_data).to(device)
+val_mua = torch.tensor(train_test_data[:40]).to(device)
+val_img = train_test_img[:40].to(device)
+print("val_mua  and train_test_data shape: ", val_mua.shape, train_test_data.shape, val_img.shape) #(40, 332) (4450, 332) torch.Size([40, 3, 224, 224])
 
 #training
 if args.train: # model, wrapped in DataParallel and moved to 'device'
@@ -236,7 +247,7 @@ if args.train: # model, wrapped in DataParallel and moved to 'device'
                                      size=cfg["batch_size"],replace=False).astype('int')
         #3. transfer data on the device
         neural_batch = torch.tensor(train_data[batch_idx,:]).to(device)
-        img_batch = img_data[batch_idx,:].to(device)
+        img_batch = train_img[batch_idx,:].to(device)
 
         print("img_batch, neural_batch: ", img_batch.shape, neural_batch.shape)
 
@@ -278,9 +289,8 @@ if args.train: # model, wrapped in DataParallel and moved to 'device'
                 epoch = epoch,
                 cfg = cfg,
                 net = net,
-                val_img_data = val_img_data.to(device=device),
-                val_neural_data = val_neural_data,
-                val_data = val_data,
+                val_img_data = val_img, #fixed 40 samples from train_test_data now
+                val_neural_data = val_mua, #fixed 40 samples from train_test_data now
                 criterion = criterion,
                 cum_time = cum_time,
                 cum_loss = cum_loss,
@@ -297,13 +307,12 @@ if args.train: # model, wrapped in DataParallel and moved to 'device'
     f.close()
 
     # save the weights, we're done!
-    args.output_path += f"F_v1_{layer}.pt"
-    print(f"saving final model to {args.output_path}")
+    output_path = args.output_path + f"{args.monkey_ID}_{args.ROI}_{layer}.pt" #add layer name to file!
+    print(f"saving final model to {output_path}")
 
-    os.makedirs(os.path.dirname(args.output_path), exist_ok=True)
     if device.type == "cuda":
-        torch.save(net.module.state_dict(), args.output_path)
+        torch.save(net.module.state_dict(), output_path)
     elif device.type == "mps":
-        torch.save(model_core.state_dict(), args.output_path)
+        torch.save(model_core.state_dict(), output_path)
     else:
         print("training on CPU is not supported.")
