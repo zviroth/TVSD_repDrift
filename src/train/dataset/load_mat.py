@@ -17,11 +17,11 @@ def retrieve_exp_imgs(exp_img_dict, imgs_path=None, transform=None):
     all_img_path = {path: idx for idx, (path, _) in enumerate(dataset.samples)}
     # print("sample path: ", list(all_img_path.keys())[0:5])
 
-    #retrieve paths from experiment image list
+    #retrieve paths for use, not all
     exp_img_path = list(exp_img_dict.values())
 
     #retieve image paths only matching with experiment images
-    subset_indices = [all_img_path[p] for p in exp_img_path]
+    subset_indices = [all_img_path[p] for p in exp_img_path] #retrieve images for only given index
 
     #load image data
     subset_dataset = torch.utils.data.Subset(dataset, subset_indices)

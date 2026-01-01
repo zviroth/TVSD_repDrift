@@ -4,7 +4,7 @@ import torchvision.models as models
 import torchvision.transforms.functional as F
 import torch.nn.functional as nnf
 from torchvision import datasets, transforms
-
+import os
 from lucent.optvis import render, param, transform, objectives
 from lucent.modelzoo import inceptionv1, util, inceptionv1_avgPool
 
@@ -71,42 +71,63 @@ def load_trained_model(train_score_path, model_path, name,roi,layer = None, devi
 
 def plot_layer_corrs(parameter_path,name,layers,roi,single=False):
 
+    print('===========Parameters are loaded===========')
+    f = open(parameter_path,"rb") #load pre-found grid
+    cc = pickle.load(f)
+    val_corrs = cc['val_corrs']
+    params = cc['params']
+
+    # get the index of max val_corrs and retrieve corresponding params
+    best_idx = int(np.nanargmax(val_corrs))  # index of best validation corr (ignores NaNs)
+    best_corr = float(val_corrs[best_idx])
+    best_params = params[best_idx]
+
+    # saved as [layer, learning_rate, smooth_weight, sparse_weight, weight_decay]
+    best_layer = best_params[0]
+    learning_rate = best_params[1]
+    smooth_weight = best_params[2]
+    sparse_weight = best_params[3]
+    weight_decay = best_params[4]
+
+    print("best_corr:", best_corr)
+    print("best_layer:", best_layer)
+    print("best_params:", best_params)
+
     if single:
-        f = open(parameter_path,"rb")
-        cc = pickle.load(f)
-        val_corrs = np.array(cc['val_corrs'])
+        # f = open(parameter_path,"rb")
+        # cc = pickle.load(f)
+        # val_corrs = np.array(cc['val_corrs'])
 
-        return val_corrs, layers[0]
+        # return val_corrs, layers[0]
+        return best_corr, best_layer
 
-
-
-    all_corrs = []
-    for layer in layers:
-        # layer_filename = gen_path + 'val_corr_'+ name + roi + '_' + layer + '.pkl'
-        f = open(parameter_path,"rb")
-        cc = pickle.load(f)
-        val_corrs = cc['val_corrs']
-        all_corrs.append(val_corrs)
+    # all_corrs = []
+    # for layer in layers:
+    #     # layer_filename = gen_path + 'val_corr_'+ name + roi + '_' + layer + '.pkl'
+    #     f = open(parameter_path,"rb")
+    #     cc = pickle.load(f)
+    #     val_corrs = cc['val_corrs']
+    #     all_corrs.append(val_corrs)
         
-    all_corrs = np.array(all_corrs)
-    fig1, ax = plt.subplots()
-    c = '#3399ff'
-    ax.set_title('Layers:')
-    ax.boxplot(all_corrs.transpose(), labels=layers, notch=True,
-               widths=.5,showcaps=False, whis=[2.5,97.5],patch_artist=True,
-               showfliers=False,boxprops=dict(facecolor=c, color=c),
-               capprops=dict(color=c),whiskerprops=dict(color=c),
-               flierprops=dict(color=c, markeredgecolor=c),medianprops=dict(color='w',linewidth=2))
-    ax.set_ylabel('Cross-validated Pearson r')
-    ax.set_ylim([0,1])
-    ax.spines['top'].set_visible(False)
-    ax.spines['right'].set_visible(False)
-    plt.show()
+    # all_corrs = np.array(all_corrs)
+    # fig1, ax = plt.subplots()
+    # c = '#3399ff'
+    # ax.set_title('Layers:')
+    # ax.boxplot(all_corrs.transpose(), labels=layers, notch=True,
+    #            widths=.5,showcaps=False, whis=[2.5,97.5],patch_artist=True,
+    #            showfliers=False,boxprops=dict(facecolor=c, color=c),
+    #            capprops=dict(color=c),whiskerprops=dict(color=c),
+    #            flierprops=dict(color=c, markeredgecolor=c),medianprops=dict(color='w',linewidth=2))
+    # ax.set_ylabel('Cross-validated Pearson r')
+    # ax.set_ylim([0,1])
+    # ax.spines['top'].set_visible(False)
+    # ax.spines['right'].set_visible(False)
+    # plt.show()
 
-    temp = np.median(all_corrs,axis=1)
-    layer = layers[np.where(temp==temp.max())[0][0].astype('int')]
+    # temp = np.median(all_corrs,axis=1)
+    # layer = layers[np.where(temp==temp.max())[0][0].astype('int')]
     
-    return all_corrs, layer
+    # return all_corrs, layer
 
 def compute_val_corrs(data_filename,name,trained_model,roi, device='mps'):
 
@@ -115,14 +136,18 @@ def compute_val_corrs(data_filename,name,trained_model,roi, device='mps'):
     cc = pickle.load(f)
 
     #load validation data
-    val_img_data = cc['val_img'].to(device=device, dtype=torch.float32)
+    # val_img_data = cc['val_img'].to(device=device, dtype=torch.float32)
+    val_img_data = cc['train_test_img'].to(device=device, dtype=torch.float32)
+    val_img_data = val_img_data[:40]  #get validation images only
     # trained_model.inc_features.model.to(device)
 
     #compute model's output for validation data
     with torch.no_grad():
         val_outputs = trained_model(val_img_data).squeeze()
 
-    val_data = cc['val_mua']
+    # val_data = cc['val_mua']
+    val_data = cc['train_test_mua']  #load MUA data
+    val_data = val_data[:40]  #get validation MUA data only
     corrs = []
 
     #compare the output of model and real MUA data
@@ -154,9 +179,12 @@ def good_neurons(trained_model,n_neurons,corrs,make_plots=True):
     all_good_rfs = np.array(all_good_rfs)
     return goods,all_good_rfs
 
-def gaussian_RFs(RF_save_path,all_good_rfs,goods,corrs,all_corrs,pixperdeg,stim_size,mask_size,trained_model,name,roi,shift_x=0,shift_y=0):
+# def gaussian_RFs(RF_save_path,all_good_rfs,goods,corrs,all_corrs,pixperdeg,stim_size,mask_size,trained_model,name,roi,shift_x=0,shift_y=0):
+def gaussian_RFs(RF_save_path,all_good_rfs,goods,corrs,pixperdeg,stim_size,mask_size,trained_model,name,roi,shift_x=0,shift_y=0):
     centrex = []
     centrey = []
+    centres_raw_Ws_x = []  # raw gaussian center in Ws map coords
+    centres_raw_Ws_y = []
     centrex_Ws = []
     centrey_Ws = []
     szx = []
@@ -212,6 +240,10 @@ def gaussian_RFs(RF_save_path,all_good_rfs,goods,corrs,all_corrs,pixperdeg,stim_
 
         yy_max, xx_max = np.unravel_index(np.argmax(show), show.shape)
         # ax.scatter([xx_max], [yy_max], marker="o", s=60, label="argmax", c='red')      # 最大値
+
+        # --- save raw gaussian center in Ws coords ---
+        centres_raw_Ws_x.append(float(x))
+        centres_raw_Ws_y.append(float(y))
 
         # save calculated center of neurons' RF
         cx = x * scaling_f - fovea_x
@@ -282,17 +314,67 @@ def gaussian_RFs(RF_save_path,all_good_rfs,goods,corrs,all_corrs,pixperdeg,stim_
         chn_spars = (1 - (((np.sum(np.abs(feats)) / len(feats)) ** 2) / (np.sum(np.abs(feats) ** 2) / len(feats)))) / (1 - (1 / len(feats)))
         sparsity.append(chn_spars)
         all_feats.append(feats)
-        plt.show()
+        # plt.show()
 
     plt.close('all')
 
+    # save all variables
+    os.makedirs(RF_save_path, exist_ok=True)
+    save_dict = {
+        "meta": {
+            "name": name,
+            "roi": roi,
+            "stim_size": stim_size,
+            "mask_size": mask_size,
+            "pixperdeg": pixperdeg,
+            "shift_x": shift_x,
+            "shift_y": shift_y,
+            "Ws_map_size": int(all_good_rfs[0].shape[0]),
+            "scaling_f": float(scaling_f),
+            "scaling_mask": float(scaling_mask),
+            "fovea_img_px": (float(fovea_x), float(fovea_y)),
+            "fovea_Ws_px": (float(fovea_x_Ws), float(fovea_y_Ws)),
+        },
+        "neurons": {
+            "goods": [int(g) for g in goods],
+            "corrs": [float(c) for c in corrs],
+            # Raw gaussian fit centers (Ws map pixel coordinates, origin = top-left of Ws map)
+            "center_Ws_raw_px": {
+                "x": centres_raw_Ws_x,
+                "y": centres_raw_Ws_y,
+            },
+            # Fovea-centered coords in Ws map pixels (right/up)
+            "center_Ws_fovea_px": {
+                "x": centrex_Ws,
+                "y": centrey_Ws,
+            },
+            # Fovea-centered coords in *stimulus/image* pixels (right/up)
+            "center_img_fovea_px": {
+                "x": centrex,
+                "y": centrey,
+            },
+            # Optional: RF size summaries
+            "rf_size_img_px": {
+                "sx": szx,
+                "sy": szy,
+            },
+            "rf_size_deg_mean": szdeg,
+            "sparsity": sparsity,
+        }
+    }
+
+    
+    out_path = os.path.join(RF_save_path, f"RF_centers_{name}_{roi}.pkl")
+    with open(out_path, "wb") as f:
+        pickle.dump(save_dict, f)
+
+    print(f"[Saved] RF centers dict -> {out_path}")
+
+    exit()
+
+
     from .plot_RF import plot_all_RF
     plot_all_RF(cx=centrex_Ws, cy=centrey_Ws)
-
-    #save estimated neurons' RF center
-    save_path_npy = '/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/Data/RF_estimation/rf_centers_fovea.npy'
-    np.save(save_path_npy, {"cx": np.asarray(centrex), "cy": np.asarray(centrey)})
-    print("saved:", save_path_npy)
 
     masks = np.array(masks)
     centrex = np.array(centrex)
@@ -321,12 +403,12 @@ def gaussian_RFs(RF_save_path,all_good_rfs,goods,corrs,all_corrs,pixperdeg,stim_
     ax.set_title('Feature sparsness:')
     plt.show()
     
-    all_corrs = np.moveaxis(all_corrs,0,-1)
+    # all_corrs = np.moveaxis(all_corrs,0,-1)
     
     output = {'goods':goods,
              'all_good_rfs':all_good_rfs,
              'cross_val_corr':corrs,
-             'layers_cross_val_corr':all_corrs,
+            #  'layers_cross_val_corr':all_corrs,
              'centrex':centrex,
              'centrey':centrey,
              'szx':szx,
@@ -335,7 +417,7 @@ def gaussian_RFs(RF_save_path,all_good_rfs,goods,corrs,all_corrs,pixperdeg,stim_
              'all_feats':all_feats,
              'sparsity':sparsity}
     
-    savemat(RF_save_path, output) #save .mat file in set output paths
+    # savemat(RF_save_path, output) #save .mat file in set output paths
 
     return masks
 
