@@ -32,16 +32,16 @@ def parse_args() -> argparse.Namespace:
     )
 
     # --- Layers ---
-    args.add_argument(
-        "--layers",
-        type=str,
-        nargs="+",
-        required=True,
-        help=(
-            "Layer list used to pick the best layer. "
-            "This script follows notebook behavior: uses layers[1:] for plot_layer_corrs."
-        ),
-    )
+    # args.add_argument(
+    #     "--layers",
+    #     type=str,
+    #     nargs="+",
+    #     required=True,
+    #     help=(
+    #         "Layer list used to pick the best layer. "
+    #         "This script follows notebook behavior: uses layers[1:] for plot_layer_corrs."
+    #     ),
+    # )
 
     # --- MEI / stimulus constants ---
     args.add_argument("--seed", type=int, default=0, help="Random seed for MEI generation.")
@@ -78,7 +78,7 @@ def main() -> int:
     RF_save_path: str = args.RF_save_path
     monkey_names: List[str] = args.monkey_names
     roi_names: List[str] = args.roi_names
-    layers: List[str] = args.layers
+    # layers: List[str] = args.layers
 
     seed = args.seed
     pixperdeg = args.pixperdeg
@@ -95,22 +95,22 @@ def main() -> int:
     print(f"Processing: {args.monkey_names}, {args.roi_names}")
 
     # 0. set variables
-    data_filename = '/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/Data/processed_data/data_F_v1.pkl'
-    parameter_path = '/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/Data/training/grid_results/params_F_v1.pkl'
-    train_score_path = '/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/Data/training/score/score_F_v1.pkl'
-    model_path = '/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/Data/training/model_outputs/F_v1_mixed3b.pt'
-    device = 'mps'
-
+    # data_filename = '/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/Data/processed_data/data_F_v1.pkl'
+    # parameter_path = '/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/Data/training/grid_results/params_F_v1.pkl'
+    # train_score_path = '/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/Data/training/score/score_F_v1.pkl'
+    # model_path = '/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/Data/training/model_outputs/F_v1_mixed3b.pt'
+    # device = 'mps'
 
     # 1. Pick best layer from correlations across layers
-    all_corrs, best_layer = npc.plot_layer_corrs(parameter_path, args.monkey_names, layers, args.roi_names, single=True) # In this implementation, only one score using certain layer is given, so this is not neccesary
-    print("Best layer:", all_corrs.shape, best_layer) #extract all tested parameters for the best layer, and name of the best layer
+    layers = None
+    corr, best_layer = npc.plot_layer_corrs(args.parameter_path, args.monkey_names, layers, args.roi_names, single=True) # In this implementation, only one score using certain layer is given, so this is not neccesary
+    print("Best layer:", corr, best_layer) #extract all tested parameters for the best layer, and name of the best layer
 
     # 2. Load trained model for that layer
-    monkey_model, n_neurons = npc.load_trained_model(train_score_path, model_path, args.monkey_names, args.roi_names, best_layer)
+    monkey_model, n_neurons = npc.load_trained_model(args.train_score_path, args.model_path, args.monkey_names, args.roi_names, best_layer)
     
     # 3. Compute validation correlations based on validation data, comparing the model's output and GT of MUA
-    corrs = npc.compute_val_corrs(data_filename, args.monkey_names, monkey_model, args.roi_names, device='mps')
+    corrs = npc.compute_val_corrs(args.data_path, args.monkey_names, monkey_model, args.roi_names, device=args.device)
 
     # 4. Select good neurons which the trained model could infer its MUA properly from image latents, extracted from the best layer
     goods, all_good_rfs = npc.good_neurons(monkey_model, n_neurons, corrs, make_plots=False)
@@ -122,7 +122,7 @@ def main() -> int:
         all_good_rfs,
         goods,
         corrs,
-        all_corrs,
+        # all_corrs,
         # seed,
         pixperdeg,
         stim_size,

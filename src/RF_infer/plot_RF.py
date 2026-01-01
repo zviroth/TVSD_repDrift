@@ -14,12 +14,15 @@ def plot_all_RF(cx, cy, equal_aspect=False, max_lim = False):
 
     ax.scatter(cx, cy, s=30, alpha=0.9, label="RF centers")
 
-    if max_lim:
-        xlim = float(np.max(np.abs(cx))) if cx.size else 1.0
-        ylim = float(np.max(np.abs(cy))) if cy.size else 1.0
-    else:
-        xlim = 10
-        ylim = 10
+    maxs = [float(np.max(np.abs(cx))), float(np.max(np.abs(cy)))]
+    xlim, ylim = np.max(maxs), np.max(maxs)
+
+    # if max_lim:
+    #     xlim = float(np.max(np.abs(cx))) if cx.size else 1.0
+    #     ylim = float(np.max(np.abs(cy))) if cy.size else 1.0
+    # else:
+    #     xlim = 10
+    #     ylim = 10
 
     ax.set_xlim(-xlim, xlim)
     ax.set_ylim(-ylim, ylim)
