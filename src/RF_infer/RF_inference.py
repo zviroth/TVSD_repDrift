@@ -55,6 +55,7 @@ def parse_args() -> argparse.Namespace:
     args.add_argument("--train_score_path", type=str, help="score saved in the model training")
     args.add_argument("--model_path", type=str, help="trained models")
     args.add_argument("--device", type=str, help="device to run")
+    args.add_argument("--reliab", type=float, default=None, help="use reliable neurons")
 
     return args.parse_args()
 

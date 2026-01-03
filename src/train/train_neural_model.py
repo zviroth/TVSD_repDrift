@@ -43,14 +43,21 @@ def load_data(data_filename, device, ROI, threshold):
 
     #load data
     train_data = to_float32(cc['train_mua'])
-    train_test_data = to_float32(cc['train_test_mua'])
     train_img = to_float32(cc['train_img'])
-    train_test_img = to_float32(cc['train_test_img'])
+
+    if cc['train_test_mua'] is not None:
+        train_test_data = to_float32(cc['train_test_mua'])
+        train_test_img = to_float32(cc['train_test_img'])
+    else:
+        train_test_data = None
+        train_test_img = None
 
     #retrieve neurons passing given thresholds
-    from dataset.check_signal import get_good_neurons
-    train_data = get_good_neurons(train_data, ROI, reliab_threshold=threshold)
-    train_test_data = get_good_neurons(train_test_data, ROI, reliab_threshold=threshold)
+    if threshold is not None:
+        from dataset.check_signal import get_good_neurons
+        train_data = get_good_neurons(train_data, ROI, reliab_threshold=threshold)
+        if cc['train_test_mua'] is not None:
+            train_test_data = get_good_neurons(train_test_data, ROI, reliab_threshold=threshold)
 
     n_neurons = train_data.shape[1]
 
@@ -76,7 +83,7 @@ parser.add_argument("--layer", type=str, required=True)
 parser.add_argument("--train", action="store_true", help="enable training")
 parser.add_argument("--use_grid_search", action="store_true")
 parser.add_argument("--debug", action="store_true")
-parser.add_argument("--use_Oputuna", action="store_true")
+parser.add_argument("--use_Optuna", action="store_true")
 parser.add_argument("--use_CV", action="store_true")
 
 
@@ -90,12 +97,12 @@ layer_dict = {
     "layer3": [n for n in all_layers if n.startswith("mixed3")],
     "layer4": [n for n in all_layers if n.startswith("mixed4")],
     "layer5": [n for n in all_layers if n.startswith("mixed5")],
+    "ALL": all_layers
 }
 
 #register layers to be used
 layers=layer_dict[args.layer]
 print(f"{args.layer} name used: ", layer_dict[args.layer])
-
 
 #load configs - hyperparameters
 with open(args.config, "rb") as f:
@@ -127,8 +134,18 @@ print(f"Using device: {device}")
 
 # snapshot_pattern = gen_path + monkey_name + '/snapshots/neural_model_{backbone}_{layer}.pt'
 # load data
-reliab_threshold = 0.3
+# reliab_threshold = 0.3
+reliab_threshold = None
 train_data, train_test_data, train_img, train_test_img, n_neurons = load_data(args.data_path, device, args.ROI, reliab_threshold)
+
+from check_layers import filter_4d_layers
+model = inceptionv1(pretrained=True)
+print("Checking 4D layers in the model...: ", train_img[0].shape)
+layers_4d, rejected = filter_4d_layers(model, layers, train_img[0], device="mps")
+print("4D layers:", len(layers_4d))
+print("rejected example:", rejected)
+
+layers = layers_4d
 
 # Grid search
 (
@@ -161,7 +178,7 @@ train_data, train_test_data, train_img, train_test_img, n_neurons = load_data(ar
         time=time,
         grid_filename=args.grid_output,
         use_grid_search=args.use_grid_search,
-        use_Oputuna=args.use_Oputuna,
+        use_Optuna=args.use_Optuna,
         use_CV=args.use_CV,
         debug=args.debug,
 )
@@ -188,9 +205,9 @@ cum_time = 0.0 #time for iterationgrid_epochs
 cum_time_data = 0.0 #time to take loading data
 cum_loss = 0.0 #total loss amounts
 
-val_mua = torch.tensor(train_test_data[:40]).to(device)
-val_img = train_test_img[:40].to(device)
-print("val_mua  and train_test_data shape: ", val_mua.shape, train_test_data.shape, val_img.shape) #(40, 332) (4450, 332) torch.Size([40, 3, 224, 224])
+val_mua = torch.tensor(train_data[:40]).to(device)
+val_img = train_img[:40].to(device)
+print("val_mua  and train_test_data shape: ", val_mua.shape, train_data.shape, val_img.shape) #(40, 332) (4450, 332) torch.Size([40, 3, 224, 224])
 
 #training
 if args.train: # model, wrapped in DataParallel and moved to 'device'

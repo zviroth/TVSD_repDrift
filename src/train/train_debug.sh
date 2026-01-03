@@ -6,7 +6,7 @@ SRC="${BASE}/MUA_analysis/src/train/train_neural_model.py"
 CONFIG="${BASE}/MUA_analysis/src/train/config/config.toml"
 LAYERS_LIST="${BASE}/Data/model_configs/inceptionv1_layers.txt"
 
-LAYER='layer3'
+LAYER='ALL'
 
 DATA_PATH="${BASE}/Data/processed_data/data_${MONKEY}_${ROI}.pkl"
 LOSS_SAVE_PATH="${BASE}/Data/training/loss/debug/loss_figures_${MONKEY}_${ROI}.png"
@@ -17,7 +17,7 @@ OUTPUT_PATH="${BASE}/Data/training/model_outputs/debug/"
 
 LOG_PATH="${BASE}/Data/training/logs/debug/run_${MONKEY}_${ROI}.log"
 
-mkdir -p "$(dirname "$LOSS_SAVE_PATH")" "$(dirname "$SCORE_PATH")" "$OUTPUT_PATH" "$(dirname "$LOG_PATH")"
+# mkdir -p "$(dirname "$LOSS_SAVE_PATH")" "$(dirname "$SCORE_PATH")" "$OUTPUT_PATH" "$(dirname "$LOG_PATH")"
 
 python "$SRC" \
   --ROI V1 \
@@ -31,5 +31,5 @@ python "$SRC" \
   --layer "$LAYER" \
   --grid_output "$GRID_PATH" \
   --grid_save_epochs 2 \
-  --train \
-  2>&1 | tee "$LOG_PATH"
+  --use_Optuna \
+  --train

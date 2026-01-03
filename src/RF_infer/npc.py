@@ -131,29 +131,36 @@ def plot_layer_corrs(parameter_path,name,layers,roi,single=False):
 
 def compute_val_corrs(data_filename,name,trained_model,roi, device='mps'):
 
+    #during training was: -> thus use the same validation data to decide which neurons are good
+    # val_mua = torch.tensor(train_data[:40]).to(device)
+    # val_img = train_img[:40].to(device)
+
     #load preprocessed data
     f = open(data_filename,"rb")
     cc = pickle.load(f)
 
     #load validation data
     # val_img_data = cc['val_img'].to(device=device, dtype=torch.float32)
-    val_img_data = cc['train_test_img'].to(device=device, dtype=torch.float32)
-    val_img_data = val_img_data[:40]  #get validation images only
-    # trained_model.inc_features.model.to(device)
+    # val_img_data = cc['train_test_img'].to(device=device, dtype=torch.float32)
+    val_img_data = cc['train_img']
+    val_img_data = val_img_data[:40].to(device=device, dtype=torch.float32)  #get validation images only
 
     #compute model's output for validation data
     with torch.no_grad():
         val_outputs = trained_model(val_img_data).squeeze()
 
     # val_data = cc['val_mua']
-    val_data = cc['train_test_mua']  #load MUA data
+    # val_data = cc['train_test_mua']  #load MUA data
+    val_data = cc['train_mua']  #load MUA data
     val_data = val_data[:40]  #get validation MUA data only
     corrs = []
 
     #compare the output of model and real MUA data
     for n in range(val_outputs.shape[1]):
         corrs.append(np.corrcoef(val_outputs[:,n].cpu().detach().numpy(),val_data[:,n])[1,0])
-    return corrs
+
+    #task: compare very low corrs neurons and reliab values later. so get index for each corr? and run function to get reliablity and plot them
+    return corrs 
 
 def good_neurons(trained_model,n_neurons,corrs,make_plots=True):
     z = 1
@@ -193,6 +200,8 @@ def gaussian_RFs(RF_save_path,all_good_rfs,goods,corrs,pixperdeg,stim_size,mask_
     masks = []
     sparsity = []
     all_feats = []
+
+    print("Spatial weights size: ", trained_model.w_s.shape, all_good_rfs.shape) #torch.Size([192, 1, 196, 1]) (180, 14, 14)
     pixperdeg_reduced = all_good_rfs[0].shape[0]/all_good_rfs*pixperdeg
 
     #calculate the scale between RF dots and actual image pixels
@@ -210,11 +219,8 @@ def gaussian_RFs(RF_save_path,all_good_rfs,goods,corrs,pixperdeg,stim_size,mask_
 
     #calculate the center of vision in Ws coordinate space
     print("all_good_rfs[0].shape[0]: ", all_good_rfs[0].shape[0])
-    fovea_x_Ws = all_good_rfs[0].shape[0]/2
-    fovea_y_Ws = all_good_rfs[0].shape[0]/2
-
-    # ax = plt.gca()
-    # ax.set_title('Spatial RFs:')
+    fovea_x_Ws = all_good_rfs[0].shape[0]/2 - shift_x
+    fovea_y_Ws = all_good_rfs[0].shape[0]/2 - shift_y
 
     #get common color range across neurons
     global_vmax = np.max([np.max(np.abs(rf)) for rf in all_good_rfs])
@@ -230,16 +236,13 @@ def gaussian_RFs(RF_save_path,all_good_rfs,goods,corrs,pixperdeg,stim_size,mask_
         params = fitgaussian(data)
         fit = gaussian(*params)
         (height, y, x, width_y, width_x) = params # x and y are shifted in img coords
-        print("values from params: ", x, y, width_y, width_x)
+        print("height, y, x, width_y, width_x: ", height, y, x, width_y, width_x, data.shape)
+
         #add new heatmap
         show = np.abs(data)
         fig, ax = plt.subplots(figsize=(4, 4))
-        
         im = ax.imshow(show, cmap="viridis", interpolation="nearest")
         fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04).set_label("|W_s| (higher = stronger RF contribution)")
-
-        yy_max, xx_max = np.unravel_index(np.argmax(show), show.shape)
-        # ax.scatter([xx_max], [yy_max], marker="o", s=60, label="argmax", c='red')      # 最大値
 
         # --- save raw gaussian center in Ws coords ---
         centres_raw_Ws_x.append(float(x))
@@ -255,15 +258,6 @@ def gaussian_RFs(RF_save_path,all_good_rfs,goods,corrs,pixperdeg,stim_size,mask_
         sx = 2 * 1.65 * width_x * scaling_f
         sy = 2 * 1.65 * width_y * scaling_f
 
-
-        # print("heights: ", data.shape, y, x, width_y, width_x) #(28, 28) 10.444233206915472 75.25988058274143 7.422273266388511 37.01694386588111
-        # print("cx, cy, sx, sy: ", cx, cy, sx, sy)
-    
-        ax.set_title(f"good neuron {goods[n]}  RFmap strongest=({xx_max},{yy_max}), corr={corrs[n]}")
-        ax.set_xlabel("x (RF map px)")
-        ax.set_ylabel("y (RF map px)")
-
-
         # plot gaussian circles in red
         circle = Ellipse((x, y), 2*1.65*width_x, 2*1.65*width_y, edgecolor='r', facecolor='None', clip_on=False)
         ax.add_patch(circle)
@@ -278,8 +272,6 @@ def gaussian_RFs(RF_save_path,all_good_rfs,goods,corrs,pixperdeg,stim_size,mask_
         ymax = y + h/2 + pad
         ax.set_xlim(min(-0.5, xmin), max(show.shape[1]-0.5, xmax))
         ax.set_ylim(max(show.shape[0]-0.5, ymax), min(-0.5, ymin))
-
-        # print(f"Estimated center of RF in Gaussian fit is {x} and {y}")
 
         #save calculated center of neurons' RF
         centrex.append(cx)

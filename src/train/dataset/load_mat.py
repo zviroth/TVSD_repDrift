@@ -36,25 +36,31 @@ def retrieve_exp_imgs(exp_img_dict, imgs_path=None, transform=None):
         
     return extracted_imgs, labels
 
-def load_mat_file(file_path, mode=None, data_type=None, base_path='/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/TVSD/THINGS/object_images'):
+def load_mat_file(file_path, mode=None, data_type=None, THINGS_PATH=None):
 
     if mode=='hdf5storage':
         import hdf5storage
-        mat = hdf5storage.loadmat('/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/TVSD/monkeyF/_logs/things_imgs.mat', simplify_cells=True)
+        print("file_path: ", file_path)
+        mat = hdf5storage.loadmat(file_path, simplify_cells=True)
 
         train_image_ids = {}
         for index in range(0, len(mat[data_type][0])):
-            rel = base_path + '/' + mat[data_type][0, index][1][0][0]
+            rel = THINGS_PATH + '/' + mat[data_type][0, index][1][0][0]
             train_image_ids[index] = rel.replace("\\", "/")
-            
-            
 
         return train_image_ids
     
     with h5py.File(file_path, "r") as f:
-        print(list(f.keys()))   # show variables
+        print("Loaded with h5py. Keys:", list(f.keys()))
         data_dict = {k: np.array(v) for k, v in f.items()}
-        print(data_dict.keys()) #(22248, 1024)
+    
+    return data_dict
+
+
+# with h5py.File(file_path, "r") as f:
+#         print(list(f.keys()))   # show variables
+#         data_dict = {k: np.array(v) for k, v in f.items()}
+#         print(data_dict.keys()) #(22248, 1024)
         # Replace 'MUA' with correct dataset name
         # dset = f['ALLMAT'][:]      
         # print(dset.shape) #for ALLMAT
@@ -65,8 +71,6 @@ def load_mat_file(file_path, mode=None, data_type=None, base_path='/Users/chanyu
         
         #for ALLMAT
         # [#electrode #trial_idx #time-points] -> (300, 25248, 1024)
-    
-    return data_dict
 
     # if map_path:
     #     map_data = loadmat(map_path)
