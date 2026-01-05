@@ -12,7 +12,7 @@ from .load_mat import load_mat_file
 
 import matplotlib.pyplot as plt
 
-def get_good_neurons(data, ROI, reliab_threshold=0.3):
+def get_good_neurons(data, monkey_ID, ROI, reliab_threshold=0.3):
 
     # Load all normalized data
     all_data = load_mat_file('/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/TVSD/monkeyF/THINGS_normMUA.mat')
@@ -20,7 +20,7 @@ def get_good_neurons(data, ROI, reliab_threshold=0.3):
     # Get reliability threshold for the specified ROI
     toml_path = "/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/MUA_analysis/src/train/config/config.toml"
     cfg = toml.load(toml_path)
-    index_start, index_end = cfg["map"][ROI]
+    index_start, index_end = cfg[f"map_{monkey_ID}"][ROI]
     print(f"data of ROI:{ROI} are from {index_start} to {index_end}")
 
     reliab = all_data['reliab'][:, index_start-1:index_end]
@@ -28,9 +28,9 @@ def get_good_neurons(data, ROI, reliab_threshold=0.3):
 
     channel_mask = mean_reliab >= reliab_threshold
 
-    print(f"data[:, channel_mask]: ", data.shape, data[:, channel_mask].shape)
+    print(f"data[:, channel_mask]: ", data.shape, channel_mask.shape) #data[:, channel_mask]:  (40, 512) (512,)
 
-    return data[:, channel_mask]
+    return data[:, channel_mask], mean_reliab, channel_mask
 
 def _to_1d_per_channel(x, name="metric"):
     """

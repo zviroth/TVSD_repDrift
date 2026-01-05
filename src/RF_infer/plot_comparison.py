@@ -9,6 +9,7 @@ def plot_RF_from_one_pkl(
     lim=None,
     title="RF centers (fovea-centered)",
     corr_range=None,          # e.g. (0.0, 1.0) or None to auto
+    mode='reliab',
 ):
     with open(pkl_path, "rb") as f:
         d = pickle.load(f)
@@ -26,16 +27,30 @@ def plot_RF_from_one_pkl(
     cx = np.array(d["neurons"]["center_img_fovea_px"]["x"])
     cy = np.array(d["neurons"]["center_img_fovea_px"]["y"])
 
-    corrs = np.array(d["neurons"]["corrs"])
-    goods = np.array(d["neurons"]["goods"])
-
-    # corrs only for used neurons
-    corrs_used = corrs[goods]
+    if mode=='corrs':
+        goods_corrs_neurons = np.array(d["meta"]["goods"]) #get index of good neurons based on corr calculted by npc.good_neurons
+        corrs = np.array(d["neurons"]["corrs"]) #get all corrs data for each neuron
+        index = corrs
+        #if you plot only good neurons:
+        # index = corrs[goods_corrs_neurons]
+        # cx = cx[goods_corrs_neurons]
+        # cy = cy[goods_corrs_neurons]
+    elif mode=='reliab':
+        goods_reliab_neurons = np.array(d["meta"]["channel_mask"]) #get index of good neurons based on reliablity calculated by check_signal
+        reliab = np.array(d["meta"]["mean_reliab"]) #get all reliability data for each neuron
+        index = reliab
+        #if you plot only good neurons:
+        # index = reliab[goods_reliab_neurons]
+        # cx = cx[goods_reliab_neurons]
+        # cy = cy[goods_reliab_neurons]
+    else:
+        print("The given mode is not supported!")
+        exit()
 
     # normalization: either fixed or auto from data
     if corr_range is None:
-        vmin = float(np.nanmin(corrs_used))
-        vmax = float(np.nanmax(corrs_used))
+        vmin = float(np.nanmin(index))
+        vmax = float(np.nanmax(index))
         if np.isclose(vmin, vmax):
             vmax = vmin + 1e-6
     else:
@@ -49,7 +64,7 @@ def plot_RF_from_one_pkl(
         cx, cy,
         s=10,
         alpha=0.85,
-        c=corrs_used,     # intensity from corrs
+        c=index,     # intensity from corrs
         cmap=cmap,        # ROI-specific color family
         norm=norm,
         edgecolors="black",
@@ -73,7 +88,7 @@ def plot_RF_from_one_pkl(
 
     cbar = fig.colorbar(sc, ax=ax, fraction=0.046, pad=0.04)
     cbar.set_ticks([0.0, 0.2, 0.4, 0.6, 0.8, 1.0])
-    cbar.set_label(f"corrs ({roi})")
+    cbar.set_label(f"index ({roi})")
 
     plt.show()
 
@@ -83,6 +98,8 @@ def plot_all_RF_from_pkls(
     lim=None,
     title="RF centers (Ws, fovea-centered)",
     corr_range=None,          # e.g. (0.0, 1.0) or None to auto
+    mode='reliab',
+    only_good=False
 ):
     
     rois=("V1","V4","IT")
@@ -105,8 +122,9 @@ def plot_all_RF_from_pkls(
     }
 
     # Collect all corrs first if you want a single shared normalization
-    all_corrs = []
+    all_index = []
     loaded = []
+
     for p in pkl_paths:
         with open(p, "rb") as f:
             d = pickle.load(f)
@@ -114,25 +132,46 @@ def plot_all_RF_from_pkls(
         if roi not in rois:
             continue
 
+        #1. get coordinate of inferred RF center location
         cx = np.array(d["neurons"]["center_img_fovea_px"]["x"])
         cy = np.array(d["neurons"]["center_img_fovea_px"]["y"])
-        corrs = np.array(d["neurons"]["corrs"])
-        goods = np.array(d["neurons"]["goods"])
-        corrs_used = corrs[goods]
+        print("loaded cx, cy: ", cx.shape, cy.shape) #should be all
 
-        loaded.append((roi, cx, cy, corrs_used))
-        all_corrs.append(corrs_used)
+        #2. decide which index you use in plots
+        if mode=='corrs':
+            goods_corrs_neurons = np.array(d["meta"]["goods"]) #get index of good neurons based on corr calculted by npc.good_neurons
+            corrs = np.array(d["neurons"]["corrs"]) #get all corrs data for each neuron
+            index=corrs
+            if only_good: #if you plot only good neurons:
+                index = corrs[goods_corrs_neurons]
+                cx = cx[goods_corrs_neurons]
+                cy = cy[goods_corrs_neurons]
+        elif mode=='reliab':
+            goods_reliab_neurons = np.array(d["meta"]["channel_mask"]) #get index of good neurons based on reliablity calculated by check_signal
+            reliab = np.array(d["meta"]["mean_reliab"]) #get all reliability data for each neuron
+            index=reliab
+            if only_good: #if you plot only good neurons:
+                index = reliab[goods_reliab_neurons]
+                cx = cx[goods_reliab_neurons]
+                cy = cy[goods_reliab_neurons]
+        else:
+            print("The given mode is not supported!")
+            exit()
+
+        print("used cx, cy: ", cx.shape, cy.shape)
+        loaded.append((roi, cx, cy, index))
+        all_index.append(index)
 
     if len(loaded) == 0:
         print("No matching ROI data found.")
         return
 
-    all_corrs = np.concatenate(all_corrs) if len(all_corrs) else np.array([0, 1])
+    all_index = np.concatenate(all_index) if len(all_index) else np.array([0, 1])
 
     # normalization: either fixed (recommended) or auto from data
     if corr_range is None:
-        vmin = float(np.nanmin(all_corrs))
-        vmax = float(np.nanmax(all_corrs))
+        vmin = float(np.nanmin(all_index))
+        vmax = float(np.nanmax(all_index))
         if np.isclose(vmin, vmax):
             vmax = vmin + 1e-6
     else:
@@ -143,13 +182,13 @@ def plot_all_RF_from_pkls(
     # scatter per ROI using the same norm so intensity is comparable across ROIs
     last_mappable = None
     roi_mappables = {}
-    for roi, cx, cy, corrs in loaded:
+    for roi, cx, cy, index in loaded:
         cmap = roi_cmap.get(roi, plt.cm.Greys)
         sc = ax.scatter(
             cx, cy,
             s=10,
             alpha=0.85,
-            c=corrs,          # <-- intensity from corrs
+            c=index,          # <-- intensity from index
             cmap=cmap,        # <-- ROI-specific color family
             norm=norm,
             label=roi,
@@ -185,17 +224,18 @@ def plot_all_RF_from_pkls(
     for roi in rois:
         if roi in roi_mappables:
             cbar = fig.colorbar(roi_mappables[roi], ax=ax, fraction=0.046, pad=pads[roi])
-            cbar.set_label(f"corrs ({roi})")
+            cbar.set_label(f"{mode} ({roi})")
 
     plt.show()
 
 # --- call example (directory) ---
-RF_dir = "/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/Data/RF_estimation/Jan_3rd_1703"
+# RF_dir = "/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/Data/RF_estimation/Jan_4th_2108" #monkeyF
+RF_dir = "/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/Data/RF_estimation/Jan_5th_1004" #monkeyN
 lim = 500
-plot_all_RF_from_pkls(RF_dir, lim=(-lim, lim, -lim, lim))
+plot_all_RF_from_pkls(RF_dir, lim=(-lim, lim, -lim, lim), mode='reliab', only_good=True)
 
 for region in ["IT", "V4", "V1"]:
     plot_RF_from_one_pkl(
-        f"/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/Data/RF_estimation/Jan_3rd_1703/RF_centers_['F']_['{region}'].pkl",
+        f"{RF_dir}/RF_centers_['F']_['{region}'].pkl",
         lim=(-lim, lim, -lim, lim)
     )

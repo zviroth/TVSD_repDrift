@@ -7,12 +7,13 @@ fi
 
 DATE=$(date +"%b_${DAY}${SUFFIX}_%H%M")
 
-MONKEY='F'
+MONKEY='N'
 ROIS=('V1' 'V4' 'IT')
+ROIS=('V1')
 DEVICE='mps'
 
 BASE="/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis"
-RESULT_PATH="${BASE}/Data/Jan_2nd_1241/training"
+RESULT_PATH="${BASE}/Data/Jan_4th_2223/training" #Jan_4th_2223: monkeyN, Jan_2nd_1241: monkeyF
 RF_SAVE_PATH="${BASE}/Data/RF_estimation/${DATE}"
 mkdir -p "$RF_SAVE_PATH"
 cp "${BASE}"/MUA_analysis/src/RF_infer/RF_inference.sh "${RF_SAVE_PATH}/RF_inference_backup_${DATE}.sh"
@@ -27,7 +28,7 @@ for ROI in "${ROIS[@]}"; do
   python -m RF_infer.RF_inference \
     --RF_save_path "$RF_SAVE_PATH" \
     --monkey_names "$MONKEY" \
-    --roi_names "$ROI" \
+    --ROI "$ROI" \
     --data_path "${BASE}/Data/processed_data/data_${MONKEY}_${ROI}.pkl" \
     --parameter_path "${RESULT_PATH}/grid_results/params_${MONKEY}_${ROI}.pkl" \
     --train_score_path "${RESULT_PATH}/score/score_${MONKEY}_${ROI}.pkl" \

@@ -37,7 +37,7 @@ def to_float32(x):
         else:
             raise ValueError("Input must be a numpy array or a torch tensor.")
 
-def load_data(data_filename, device, ROI, threshold):
+def load_data(data_filename, device, monkey_ID, ROI, threshold):
     f = open(data_filename,"rb")
     cc = pickle.load(f)
 
@@ -55,9 +55,9 @@ def load_data(data_filename, device, ROI, threshold):
     #retrieve neurons passing given thresholds
     if threshold is not None:
         from dataset.check_signal import get_good_neurons
-        train_data = get_good_neurons(train_data, ROI, reliab_threshold=threshold)
+        train_data, channel_mask = get_good_neurons(train_data, monkey_ID=monkey_ID, ROI=ROI, reliab_threshold=threshold)
         if cc['train_test_mua'] is not None:
-            train_test_data = get_good_neurons(train_test_data, ROI, reliab_threshold=threshold)
+            train_test_data, channel_mask = get_good_neurons(train_test_data, monkey_ID=monkey_ID, ROI=ROI, reliab_threshold=threshold)
 
     n_neurons = train_data.shape[1]
 
@@ -136,7 +136,7 @@ print(f"Using device: {device}")
 # load data
 # reliab_threshold = 0.3
 reliab_threshold = None
-train_data, train_test_data, train_img, train_test_img, n_neurons = load_data(args.data_path, device, args.ROI, reliab_threshold)
+train_data, train_test_data, train_img, train_test_img, n_neurons = load_data(args.data_path, device, args.monkey_ID, args.ROI, reliab_threshold)
 
 from check_layers import filter_4d_layers
 model = inceptionv1(pretrained=True)

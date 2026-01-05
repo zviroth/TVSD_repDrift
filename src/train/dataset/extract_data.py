@@ -39,7 +39,7 @@ def build_argparser():
 
     # Core experiment / ROI
     p.add_argument("--ROI", type=str, help="ROI key in config.toml map")
-    p.add_argument("--monkey_id", type=str, help="Monkey ID")
+    p.add_argument("--monkey_ID", type=str, help="Monkey ID")
 
     # Paths
     p.add_argument("--toml_path", type=str, help="Path to config.toml (must include cfg['map'][ROI]).")
@@ -73,7 +73,7 @@ def main():
     print(data.keys())
 
     # --- extract ROI range ---
-    index_start, index_end = cfg["map"][args.ROI]
+    index_start, index_end = cfg[f"map_{args.monkey_ID}"][args.ROI]
     print(f"data of ROI:{args.ROI} are from {index_start} to {index_end}")
 
     # --- train / test MUA ---

@@ -93,101 +93,91 @@ def plot_layer_corrs(parameter_path,name,layers,roi,single=False):
     print("best_layer:", best_layer)
     print("best_params:", best_params)
 
-    if single:
-        # f = open(parameter_path,"rb")
-        # cc = pickle.load(f)
-        # val_corrs = np.array(cc['val_corrs'])
+    return best_corr, best_layer
 
-        # return val_corrs, layers[0]
-        return best_corr, best_layer
+def compute_val_corrs(data_filename,monkey_ID,trained_model, ROI, device='mps', threshold = None):
 
-    # all_corrs = []
-    # for layer in layers:
-    #     # layer_filename = gen_path + 'val_corr_'+ name + roi + '_' + layer + '.pkl'
-    #     f = open(parameter_path,"rb")
-    #     cc = pickle.load(f)
-    #     val_corrs = cc['val_corrs']
-    #     all_corrs.append(val_corrs)
-        
-    # all_corrs = np.array(all_corrs)
-    # fig1, ax = plt.subplots()
-    # c = '#3399ff'
-    # ax.set_title('Layers:')
-    # ax.boxplot(all_corrs.transpose(), labels=layers, notch=True,
-    #            widths=.5,showcaps=False, whis=[2.5,97.5],patch_artist=True,
-    #            showfliers=False,boxprops=dict(facecolor=c, color=c),
-    #            capprops=dict(color=c),whiskerprops=dict(color=c),
-    #            flierprops=dict(color=c, markeredgecolor=c),medianprops=dict(color='w',linewidth=2))
-    # ax.set_ylabel('Cross-validated Pearson r')
-    # ax.set_ylim([0,1])
-    # ax.spines['top'].set_visible(False)
-    # ax.spines['right'].set_visible(False)
-    # plt.show()
-
-    # temp = np.median(all_corrs,axis=1)
-    # layer = layers[np.where(temp==temp.max())[0][0].astype('int')]
-    
-    # return all_corrs, layer
-
-def compute_val_corrs(data_filename,name,trained_model,roi, device='mps'):
-
-    #during training was: -> thus use the same validation data to decide which neurons are good
-    # val_mua = torch.tensor(train_data[:40]).to(device)
-    # val_img = train_img[:40].to(device)
-
-    #load preprocessed data
+    #1. load preprocessed data
     f = open(data_filename,"rb")
     cc = pickle.load(f)
 
-    #load validation data
+    #2. load validation image data
     # val_img_data = cc['val_img'].to(device=device, dtype=torch.float32)
     # val_img_data = cc['train_test_img'].to(device=device, dtype=torch.float32)
-    val_img_data = cc['train_img']
-    val_img_data = val_img_data[:40].to(device=device, dtype=torch.float32)  #get validation images only
+    train_img = cc['train_img']
+    val_img_data = train_img[:40].to(device=device, dtype=torch.float32)  #get validation images only
 
-    #compute model's output for validation data
+    #3. infer MUA with trained model for given validation image
     with torch.no_grad():
         val_outputs = trained_model(val_img_data).squeeze()
 
+    #4.1 load validation MUA data
     # val_data = cc['val_mua']
     # val_data = cc['train_test_mua']  #load MUA data
-    val_data = cc['train_mua']  #load MUA data
-    val_data = val_data[:40]  #get validation MUA data only
-    corrs = []
+    train_data = cc['train_mua']  #load MUA data
+    val_data = train_data[:40]  #get validation MUA data only
 
-    #compare the output of model and real MUA data
+    #4.2 use only good neurons passing given threshold [Optional]
+    if threshold is not None:
+        #retrieve reliability thresholding map
+        from train.dataset.check_signal import get_good_neurons
+        print("val_data: ", val_data.shape)
+        reliab_val_data, mean_reliab, channel_mask = get_good_neurons(val_data, monkey_ID=monkey_ID, ROI=ROI, reliab_threshold=threshold)
+        reliab_val_outputs = val_outputs[:,channel_mask]
+    else:
+        mean_reliab, channel_mask = None, None
+
+    #5. calculate correlation between ground truth of each neuron and infered MUA
+    corrs = []
     for n in range(val_outputs.shape[1]):
         corrs.append(np.corrcoef(val_outputs[:,n].cpu().detach().numpy(),val_data[:,n])[1,0])
+    if threshold is not None:
+        reliab_corrs = []
+        for n in range(reliab_val_outputs.shape[1]):
+            reliab_corrs.append(np.corrcoef(reliab_val_outputs[:,n].cpu().detach().numpy(),reliab_val_data[:,n])[1,0])
+    else:
+        reliab_corrs = None
 
-    #task: compare very low corrs neurons and reliab values later. so get index for each corr? and run function to get reliablity and plot them
-    return corrs 
+    return corrs, reliab_corrs, mean_reliab, channel_mask
 
-def good_neurons(trained_model,n_neurons,corrs,make_plots=True):
-    z = 1
+def good_neurons(trained_model,n_neurons,corrs,make_plots=True, mode="corrs_threshold"):
     all_good_rfs = []
+    all_neurons = []
     goods = []
+    bads = []
     for n in range(n_neurons):
         trained_model_rf = np.abs(np.reshape(trained_model.w_s[n].squeeze().detach().cpu().numpy(),
                           [np.sqrt(trained_model.w_s.shape[2]).astype('int'),np.sqrt(trained_model.w_s.shape[2]).astype('int')]))
-        if corrs[n] > 0.0: #discussion: how to get good neurons for RF inference
-            z += 1
+        if mode=="corrs_threshold" and corrs[n] > 0.0:
             goods.append(n)
             trained_model_rf_norm = (trained_model_rf+np.abs(trained_model_rf.min()))/(np.abs(trained_model_rf.max())+np.abs(trained_model_rf.min()))
             all_good_rfs.append(trained_model_rf_norm)
             if make_plots:
-                print(z,corrs[n])
                 plt.imshow(trained_model_rf, cmap='seismic')
                 plt.colorbar()
                 plt.show()
                 plt.plot(trained_model.w_f[0,n].squeeze().detach().cpu().numpy())
                 plt.show()
+        elif mode=="corrs_threshold" and corrs[n] <= 0.0:
+            bads.append(n)
+        elif mode=="ALL":
+            if corrs[n] > 0.0: #save good neurons' index for post-process
+                goods.append(n)
+            all_neurons.append(n)
+            trained_model_rf_norm = (trained_model_rf+np.abs(trained_model_rf.min()))/(np.abs(trained_model_rf.max())+np.abs(trained_model_rf.min()))
+            all_good_rfs.append(trained_model_rf_norm)
+        else:
+            print("The mode is not implemented!")
+            exit()
 
     goods = np.array(goods)
+    bads = np.array(bads)
     all_good_rfs = np.array(all_good_rfs)
-    return goods,all_good_rfs
+
+    return goods, bads, all_good_rfs, all_neurons #if mode!="ALL", this is None
 
 # def gaussian_RFs(RF_save_path,all_good_rfs,goods,corrs,all_corrs,pixperdeg,stim_size,mask_size,trained_model,name,roi,shift_x=0,shift_y=0):
-def gaussian_RFs(RF_save_path,all_good_rfs,goods,corrs,pixperdeg,stim_size,mask_size,trained_model,name,roi,shift_x=0,shift_y=0):
+def gaussian_RFs(RF_save_path,all_good_rfs,used_neurons,all_neurons,corrs,pixperdeg,stim_size,mask_size,trained_model,name,roi,shift_x=0,shift_y=0, ch_info=None):
     centrex = []
     centrey = []
     centres_raw_Ws_x = []  # raw gaussian center in Ws map coords
@@ -225,18 +215,17 @@ def gaussian_RFs(RF_save_path,all_good_rfs,goods,corrs,pixperdeg,stim_size,mask_
     #get common color range across neurons
     global_vmax = np.max([np.max(np.abs(rf)) for rf in all_good_rfs])
 
-    print(f"Estimate {len(goods)} neurons' RF fields")
-
-
+    print(f"Estimate {len(used_neurons)} neurons' RF fields")
     print("stim_size:", stim_size, "scaling_f:", scaling_f)
-    for n in range(len(goods)): #estimate RF for each good neurons
+
+    for n in range(len(used_neurons)): #estimate RF for each good neurons
 
         # fit 2d Gaussian to W_s
         data = all_good_rfs[n]
         params = fitgaussian(data)
         fit = gaussian(*params)
         (height, y, x, width_y, width_x) = params # x and y are shifted in img coords
-        print("height, y, x, width_y, width_x: ", height, y, x, width_y, width_x, data.shape)
+        # print("height, y, x, width_y, width_x: ", height, y, x, width_y, width_x, data.shape)
 
         #add new heatmap
         show = np.abs(data)
@@ -302,7 +291,7 @@ def gaussian_RFs(RF_save_path,all_good_rfs,goods,corrs,pixperdeg,stim_size,mask_
         masks.append(mask)
         
         #calculate the sparcity of W_s
-        feats = trained_model.w_f[0,goods[n]].squeeze().detach().cpu().numpy()
+        feats = trained_model.w_f[0,used_neurons[n]].squeeze().detach().cpu().numpy()
         chn_spars = (1 - (((np.sum(np.abs(feats)) / len(feats)) ** 2) / (np.sum(np.abs(feats) ** 2) / len(feats)))) / (1 - (1 / len(feats)))
         sparsity.append(chn_spars)
         all_feats.append(feats)
@@ -326,9 +315,14 @@ def gaussian_RFs(RF_save_path,all_good_rfs,goods,corrs,pixperdeg,stim_size,mask_
             "scaling_mask": float(scaling_mask),
             "fovea_img_px": (float(fovea_x), float(fovea_y)),
             "fovea_Ws_px": (float(fovea_x_Ws), float(fovea_y_Ws)),
+            "reliab_corrs": ch_info[0],
+            "mean_reliab": ch_info[1],
+            "channel_mask": ch_info[2],
+            "goods": ch_info[3],
         },
         "neurons": {
-            "goods": [int(g) for g in goods],
+            "used_neurons": [int(g) for g in used_neurons],
+            "all_neurons": [int(n) for n in all_neurons],
             "corrs": [float(c) for c in corrs],
             # Raw gaussian fit centers (Ws map pixel coordinates, origin = top-left of Ws map)
             "center_Ws_raw_px": {
@@ -397,7 +391,7 @@ def gaussian_RFs(RF_save_path,all_good_rfs,goods,corrs,pixperdeg,stim_size,mask_
     
     # all_corrs = np.moveaxis(all_corrs,0,-1)
     
-    output = {'goods':goods,
+    output = {'used_neurons':used_neurons,
              'all_good_rfs':all_good_rfs,
              'cross_val_corr':corrs,
             #  'layers_cross_val_corr':all_corrs,

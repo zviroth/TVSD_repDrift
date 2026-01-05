@@ -7,8 +7,9 @@ fi
 
 DATE=$(date +"%b_${DAY}${SUFFIX}_%H%M")
 
-MONKEY='F'
-ROIS=('V1' 'V4' 'IT')
+MONKEY='N'
+# ROIS=('V1' 'V4' 'IT')
+ROIS=('V4' 'IT')
 
 BASE="/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis"
 SRC="${BASE}/MUA_analysis/src/train/train_neural_model.py"

@@ -4,7 +4,7 @@ from typing import List
 
 from . import npc
 
-
+import numpy as np
 def parse_args() -> argparse.Namespace:
 
     args = argparse.ArgumentParser(description="NPC monkey inference-only script (from NPC_monkey.ipynb).")
@@ -17,18 +17,18 @@ def parse_args() -> argparse.Namespace:
         help="Base path to the experiment folder (same as notebook gen_path).",
     )
     args.add_argument(
-        "--monkey_names",
+        "--monkey_ID",
         type=str,
         nargs="+",
         required=True,
         help="Monkey names list. Must align with --roi_names length.",
     )
     args.add_argument(
-        "--roi_names",
+        "--ROI",
         type=str,
         nargs="+",
         required=True,
-        help="ROI names list. Must align with --monkey_names length.",
+        help="ROI names list. Must align with --monkey_ID length.",
     )
 
     # --- Layers ---
@@ -60,82 +60,85 @@ def parse_args() -> argparse.Namespace:
     return args.parse_args()
 
 
+import matplotlib.pyplot as plt
+
+def plot_corr_and_reliability(corrs, mean_reliab, title="corr & reliability", reliab_thr=0.3):
+    corrs = np.asarray(corrs)
+    mean_reliab = np.asarray(mean_reliab)
+    x = np.arange(len(corrs))
+
+    bad = mean_reliab < reliab_thr
+    colors = np.where(bad, "red", "C0")  # red if unreliable, else default
+
+    fig, (ax1, ax2) = plt.subplots(2, 1, sharex=True, figsize=(12, 5))
+
+    ax1.bar(x, corrs, color=colors)
+    ax1.set_ylabel("corr")
+    ax1.set_title(title)
+
+    ax2.bar(x, mean_reliab, color=colors)
+    ax2.axhline(reliab_thr, linestyle="--", linewidth=1)
+    ax2.set_ylabel("reliability")
+    ax2.set_xlabel("electrode ID")
+
+    plt.tight_layout()
+    plt.show()
+    
 def main() -> int:
     args = parse_args()
-
-    # -------------------------
-    # Input validation
-    # -------------------------
-    # Process:
-    # - ensure we can zip monkey_names and roi_names safely
-    if len(args.monkey_names) != len(args.roi_names):
-        print(
-            f"ERROR: --monkey_names (n={len(args.monkey_names)}) and --roi_names (n={len(args.roi_names)}) "
-            "must have the same length.",
-            file=sys.stderr,
-        )
-        return 2
-
-    RF_save_path: str = args.RF_save_path
-    monkey_names: List[str] = args.monkey_names
-    roi_names: List[str] = args.roi_names
-    # layers: List[str] = args.layers
-
-    seed = args.seed
-    pixperdeg = args.pixperdeg
-    stim_size = args.stim_size
-    mask_size = args.mask_size
-    shift_x = args.shift_x
-    shift_y = args.shift_y
 
     # -------------------------
     # Inference loop start
     # -------------------------
     
     print("======================")
-    print(f"Processing: {args.monkey_names}, {args.roi_names}")
-
-    # 0. set variables
-    # data_filename = '/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/Data/processed_data/data_F_v1.pkl'
-    # parameter_path = '/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/Data/training/grid_results/params_F_v1.pkl'
-    # train_score_path = '/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/Data/training/score/score_F_v1.pkl'
-    # model_path = '/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/Data/training/model_outputs/F_v1_mixed3b.pt'
-    # device = 'mps'
+    print(f"Processing: {args.monkey_ID[0]}, {args.ROI[0]}")
 
     # 1. Pick best layer from correlations across layers
     layers = None
-    corr, best_layer = npc.plot_layer_corrs(args.parameter_path, args.monkey_names, layers, args.roi_names, single=True) # In this implementation, only one score using certain layer is given, so this is not neccesary
+    corr, best_layer = npc.plot_layer_corrs(args.parameter_path, args.monkey_ID, layers, args.ROI[0], single=True) # In this implementation, only one score using certain layer is given, so this is not neccesary
     print("Best layer:", corr, best_layer) #extract all tested parameters for the best layer, and name of the best layer
 
     # 2. Load trained model for that layer
-    monkey_model, n_neurons = npc.load_trained_model(args.train_score_path, args.model_path, args.monkey_names, args.roi_names, best_layer)
+    monkey_model, n_neurons = npc.load_trained_model(args.train_score_path, args.model_path, args.monkey_ID, args.ROI[0], best_layer)
     
     # 3. Compute validation correlations based on validation data, comparing the model's output and GT of MUA
-    corrs = npc.compute_val_corrs(args.data_path, args.monkey_names, monkey_model, args.roi_names, device=args.device)
+    threshold = 0.3
+    corrs, reliab_corrs, mean_reliab, channel_mask = npc.compute_val_corrs(args.data_path, args.monkey_ID, monkey_model, args.ROI[0], device=args.device, threshold = threshold)
+    print(f"all corrs: {np.array(corrs).shape}, only reliable corrs: {np.array(reliab_corrs).shape}, mean_reliab: {mean_reliab.shape}, the number of good neurons: {np.sum(channel_mask)}")
+    #all corrs: (512,), only reliable corrs: (332,), mean_reliab: (512,), the number of good neurons: 332
+    
+    # 4. compare corrs and mean_reliab in the same plot
+    plot_corr_and_reliability(corrs, mean_reliab, title="V1 validation")
+    exit()
 
-    # 4. Select good neurons which the trained model could infer its MUA properly from image latents, extracted from the best layer
-    goods, all_good_rfs = npc.good_neurons(monkey_model, n_neurons, corrs, make_plots=False)
-
+    # 5. Select good neurons which the trained model could infer its MUA properly from image latents, extracted from the best layer
+    goods, bads, all_good_rfs, all_neurons = npc.good_neurons(monkey_model, n_neurons, corrs, make_plots=False, mode="ALL")
     print(f"{goods.shape[0]} neurons out of {n_neurons} neurons are used to infer the RF")
 
+    # 6. fit Gaussian to estimate RF centers
+    # used_neurons=goods #default
+    used_neurons=all_neurons
+
     _ = npc.gaussian_RFs(
-        RF_save_path,
+        args.RF_save_path,
         all_good_rfs,
-        goods,
+        used_neurons, #used_neurons
+        all_neurons, #all_neurons
         corrs,
-        # all_corrs,
-        # seed,
-        pixperdeg,
-        stim_size,
-        mask_size,
+        args.pixperdeg,
+        args.stim_size,
+        args.mask_size,
         monkey_model,
-        args.monkey_names,
-        args.roi_names,
-        shift_x,
-        shift_y,
+        args.monkey_ID,
+        args.ROI,
+        args.shift_x,
+        args.shift_y,
+        ch_info=[reliab_corrs, mean_reliab, channel_mask, goods],
+        #ch_info: corrs calculated on reliable neurons(strongest), all reliablity, index for reliable neurons, index for default good corrs neurons
     )
 
-    # Generate MEIs
+    # 7. Generate MEIs
     # npc.generate_MEIS(gen_path, monkey_model, monkey_name, goods, roi)
 
     return 0
