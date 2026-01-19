@@ -12,7 +12,14 @@ weight_decays = [1e-7, 1e-6, 1e-5, 1e-4]
 
 backbone = "inception_v1"
 
-[map]
+[map_F]
 V1 = [1, 512]
 IT = [513, 832]
 V4 = [833, 1024]
+ALL = [1, 1024]
+
+[map_N]
+V1 = [1, 512]
+V4 = [513, 768]
+IT = [769, 1024]
+ALL = [1, 1024]

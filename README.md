@@ -32,6 +32,7 @@ brew install g-node/pkg/gin-cli
 gin login
 gin get paolo_papale/TVSD
 gin get-content TVSD/monkeyF/THINGS_normMUA.mat #pre-processed MUA dataset
+gin get-content TVSD/monkeyN/THINGS_normMUA.mat
 
 # start analysis
 git clone https://github.com/chanyu867/MUA_analysis
@@ -52,12 +53,11 @@ RF_infer/RF_inference.sh
 
 ```
 
-### Examples of outputs (in progress)
-Currently here shows the results from small trainings.
+### Examples of outputs (MonkeyF, all regions)
 
-Loss function plot of small model training:
-<img width="640" height="480" alt="loss_figures_F_v1" src="https://github.com/user-attachments/assets/f6eee2f8-8dc6-4c46-9c58-e6ffb27efa86" />
+Loss function plot of the model for monkeyF, V1 region electrodes, 1000 epochs(saved in 50 epochs):
+<img width="640" height="480" alt="loss_figures_F_V1" src="https://github.com/user-attachments/assets/ccefd51f-9ff3-4886-8211-3ecab297811b" />
 
-Optimized spatial weights:
-<img width="714" height="284" alt="Screenshot 2025-12-15 at 22 14 26" src="https://github.com/user-attachments/assets/dc722af9-234c-4c42-a915-441e0f6769d8" />
+Comparison of RF center locations among all regions
+<img width="1053" height="746" alt="Scatter_comparison" src="https://github.com/user-attachments/assets/c59fcf38-106b-4763-864f-0491d2ba0753" />
 

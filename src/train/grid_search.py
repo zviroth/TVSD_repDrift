@@ -48,9 +48,10 @@ def obtain_parameters(
         time,
         grid_filename, #if load pre-trained parameters
         use_grid_search=False,
-        use_Oputuna=False,
+        use_Optuna=False,
         use_CV=False,
-        debug=False
+        debug=False,
+        fixed_layer=None,
     ):
     iter1_done = False
     if use_grid_search:
@@ -135,10 +136,11 @@ def obtain_parameters(
                                 optimizer.zero_grad()
                                 outputs = net(img_batch).squeeze()
 
-                                loss = criterion(outputs, neural_batch.float()) + smoothing_laplacian_loss(net.module.w_s, 
+                                loss = criterion(outputs, neural_batch.float(), reduction="mean") + smoothing_laplacian_loss(net.module.w_s, 
                                                                                         device=device, 
                                                                                         weight=smooth_weight) \
                                                                                 + sparse_weight * torch.norm(net.module.w_f,1)
+                                #Other option for reduction is 'sum'
                                 #Loss calculation: MSE + Laplacian + L1 (+ L2)
 
                                 loss.backward()
@@ -218,7 +220,7 @@ def obtain_parameters(
         f = open(grid_filename,"wb")
         pickle.dump(output,f) #save best hyperparameters as pkl files
         f.close()
-    elif use_Oputuna: #find the best parameters using Oputuna
+    elif use_Optuna: #find the best parameters using Oputuna
 
         print("Starting Optuna search...")
 
@@ -236,7 +238,13 @@ def obtain_parameters(
         
         def objective(trial): #function for Oputuna
             # 1. Sample hyperparameters
-            layer = trial.suggest_categorical("layer", layers)
+            if fixed_layer is not None: #if fixed_layer is given, do not search about layer in Oputuna searching
+                layer = fixed_layer
+
+                print("Using fixed layer: ", fixed_layer)
+            else:
+                layer = trial.suggest_categorical("layer", layers) #else, search about layers in Oputuna searching
+            
             learning_rate = trial.suggest_float("learning_rate", 1e-5, 1e-2, log=True)
             smooth_weight = trial.suggest_float("smooth_weight", 1e-6, 1e-2, log=True)
             sparse_weight = trial.suggest_float("sparse_weight", 1e-6, 1e-2, log=True)
