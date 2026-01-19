@@ -85,24 +85,26 @@ parser.add_argument("--use_grid_search", action="store_true")
 parser.add_argument("--debug", action="store_true")
 parser.add_argument("--use_Optuna", action="store_true")
 parser.add_argument("--use_CV", action="store_true")
+parser.add_argument("--fixed_layer", type=str, required=False)
 
 
 args = parser.parse_args()
 #get layers' names
-with open(args.layers_list, "r", encoding="utf-8") as f:
-    all_layers = [line.strip() for line in f if line.strip()]
+if args.fixed_layer is None:
+    with open(args.layers_list, "r", encoding="utf-8") as f:
+        all_layers = [line.strip() for line in f if line.strip()]
 
-#extract each layer name from InceptionV1 layers' configs
-layer_dict = {
-    "layer3": [n for n in all_layers if n.startswith("mixed3")],
-    "layer4": [n for n in all_layers if n.startswith("mixed4")],
-    "layer5": [n for n in all_layers if n.startswith("mixed5")],
-    "ALL": all_layers
-}
+    #extract each layer name from InceptionV1 layers' configs
+    layer_dict = {
+        "layer3": [n for n in all_layers if n.startswith("mixed3")],
+        "layer4": [n for n in all_layers if n.startswith("mixed4")],
+        "layer5": [n for n in all_layers if n.startswith("mixed5")],
+        "ALL": all_layers
+    }
 
-#register layers to be used
-layers=layer_dict[args.layer]
-print(f"{args.layer} name used: ", layer_dict[args.layer])
+    #register layers to be used
+    layers=layer_dict[args.layer]
+    print(f"{args.layer} name used: ", layer_dict[args.layer])
 
 #load configs - hyperparameters
 with open(args.config, "rb") as f:
@@ -138,14 +140,15 @@ print(f"Using device: {device}")
 reliab_threshold = None
 train_data, train_test_data, train_img, train_test_img, n_neurons = load_data(args.data_path, device, args.monkey_ID, args.ROI, reliab_threshold)
 
-from check_layers import filter_4d_layers
-model = inceptionv1(pretrained=True)
-print("Checking 4D layers in the model...: ", train_img[0].shape)
-layers_4d, rejected = filter_4d_layers(model, layers, train_img[0], device="mps")
-print("4D layers:", len(layers_4d))
-print("rejected example:", rejected)
+if args.fixed_layer is None:
+    from check_layers import filter_4d_layers
+    model = inceptionv1(pretrained=True)
+    layers_4d, rejected = filter_4d_layers(model, layers, train_img[0], device="mps")
+    print("rejected layers:", rejected)
 
-layers = layers_4d
+    layers = layers_4d
+else:
+    layers = None
 
 # Grid search
 (
@@ -181,6 +184,7 @@ layers = layers_4d
         use_Optuna=args.use_Optuna,
         use_CV=args.use_CV,
         debug=args.debug,
+        fixed_layer=args.fixed_layer
 )
 
 if args.train is False:

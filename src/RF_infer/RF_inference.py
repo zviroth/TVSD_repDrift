@@ -94,38 +94,34 @@ def main() -> int:
     print("======================")
     print(f"Processing: {args.monkey_ID[0]}, {args.ROI[0]}")
 
-    # 1. Pick best layer from correlations across layers
+    # 1. Show the details of the model
     layers = None
-    corr, best_layer = npc.plot_layer_corrs(args.parameter_path, args.monkey_ID, layers, args.ROI[0], single=True) # In this implementation, only one score using certain layer is given, so this is not neccesary
+    corr, best_layer = npc.plot_layer_corrs(args.parameter_path) # In this implementation, only one score using certain layer is given, so this is not neccesary
     print("Best layer:", corr, best_layer) #extract all tested parameters for the best layer, and name of the best layer
 
     # 2. Load trained model for that layer
-    monkey_model, n_neurons = npc.load_trained_model(args.train_score_path, args.model_path, args.monkey_ID, args.ROI[0], best_layer)
+    monkey_model, n_neurons = npc.load_trained_model(args.train_score_path, args.model_path, args.monkey_ID[0], args.ROI[0], best_layer)
     
     # 3. Compute validation correlations based on validation data, comparing the model's output and GT of MUA
-    threshold = 0.3
-    corrs, reliab_corrs, mean_reliab, channel_mask = npc.compute_val_corrs(args.data_path, args.monkey_ID, monkey_model, args.ROI[0], device=args.device, threshold = threshold)
-    print(f"all corrs: {np.array(corrs).shape}, only reliable corrs: {np.array(reliab_corrs).shape}, mean_reliab: {mean_reliab.shape}, the number of good neurons: {np.sum(channel_mask)}")
+    threshold = 0.3 #same as article
+    mode="test_mua"
+    corrs, mean_reliab, channel_mask = npc.compute_val_corrs(args.data_path, args.monkey_ID[0], monkey_model, args.ROI[0], device=args.device, threshold = threshold, mode=mode)
+    print(f"all corrs: {np.array(corrs).shape}, mean_reliab: {mean_reliab.shape}, the number of good neurons: {np.sum(channel_mask)}")
     #all corrs: (512,), only reliable corrs: (332,), mean_reliab: (512,), the number of good neurons: 332
     
     # 4. compare corrs and mean_reliab in the same plot
-    plot_corr_and_reliability(corrs, mean_reliab, title="V1 validation")
-    exit()
+    # plot_corr_and_reliability(corrs, mean_reliab, title=f"{args.monkey_ID[0]}: Comparison between correlation and reliability")
 
     # 5. Select good neurons which the trained model could infer its MUA properly from image latents, extracted from the best layer
-    goods, bads, all_good_rfs, all_neurons = npc.good_neurons(monkey_model, n_neurons, corrs, make_plots=False, mode="ALL")
+    all_neurons, goods, bads, all_rfs = npc.good_neurons(monkey_model, n_neurons, corrs, make_plots=False)
     print(f"{goods.shape[0]} neurons out of {n_neurons} neurons are used to infer the RF")
 
     # 6. fit Gaussian to estimate RF centers
-    # used_neurons=goods #default
-    used_neurons=all_neurons
-
     _ = npc.gaussian_RFs(
         args.RF_save_path,
-        all_good_rfs,
-        used_neurons, #used_neurons
-        all_neurons, #all_neurons
-        corrs,
+        all_rfs, #estimated RF for all neurons
+        all_neurons, #index for all neurons
+        corrs, #correlation for all neurons
         args.pixperdeg,
         args.stim_size,
         args.mask_size,
@@ -134,8 +130,8 @@ def main() -> int:
         args.ROI,
         args.shift_x,
         args.shift_y,
-        ch_info=[reliab_corrs, mean_reliab, channel_mask, goods],
-        #ch_info: corrs calculated on reliable neurons(strongest), all reliablity, index for reliable neurons, index for default good corrs neurons
+        condition_info=[mean_reliab, channel_mask, goods, bads], #for doing condition both corr>0.0 and reliability, take OR between channel_mask and goods
+        #ch_info: all reliablity, index for reliable neurons, index for default good corrs neurons, index for bad neurons
     )
 
     # 7. Generate MEIs

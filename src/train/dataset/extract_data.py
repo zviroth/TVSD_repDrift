@@ -73,7 +73,7 @@ def main():
     print(data.keys())
 
     # --- extract ROI range ---
-    index_start, index_end = cfg[f"map_{args.monkey_ID}"][args.ROI]
+    index_start, index_end = cfg[f"map_{args.monkey_ID[0]}"][args.ROI]
     print(f"data of ROI:{args.ROI} are from {index_start} to {index_end}")
 
     # --- train / test MUA ---

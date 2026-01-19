@@ -12,7 +12,7 @@ from .load_mat import load_mat_file
 
 import matplotlib.pyplot as plt
 
-def get_good_neurons(data, monkey_ID, ROI, reliab_threshold=0.3):
+def get_good_neurons(monkey_ID, ROI, reliab_threshold=0.3):
 
     # Load all normalized data
     all_data = load_mat_file('/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/TVSD/monkeyF/THINGS_normMUA.mat')
@@ -28,9 +28,7 @@ def get_good_neurons(data, monkey_ID, ROI, reliab_threshold=0.3):
 
     channel_mask = mean_reliab >= reliab_threshold
 
-    print(f"data[:, channel_mask]: ", data.shape, channel_mask.shape) #data[:, channel_mask]:  (40, 512) (512,)
-
-    return data[:, channel_mask], mean_reliab, channel_mask
+    return mean_reliab, channel_mask
 
 def _to_1d_per_channel(x, name="metric"):
     """

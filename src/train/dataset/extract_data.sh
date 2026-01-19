@@ -1,4 +1,5 @@
-ROIS=("V1" "V4" "IT")
+# ROIS=("V1" "V4" "IT")
+ROIS=("V4" "IT")
 MONKEYS=("N")
 BASE="/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis"
 
@@ -13,7 +14,7 @@ for MONKEY_ID in "${MONKEYS[@]}"; do
 
         python ${BASE}/MUA_analysis/src/train/dataset/extract_data.py \
             --ROI ${ROI} \
-            --monkey_id ${MONKEY_ID} \
+            --monkey_ID ${MONKEY_ID} \
             --toml_path ${TOML_PATH} \
             --THINGS_path ${THINGS_PATH} \
             --things_imgs_mat ${THINGS_IMGS_MAT_PATH} \

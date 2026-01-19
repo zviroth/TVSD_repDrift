@@ -50,7 +50,8 @@ def obtain_parameters(
         use_grid_search=False,
         use_Optuna=False,
         use_CV=False,
-        debug=False
+        debug=False,
+        fixed_layer=None,
     ):
     iter1_done = False
     if use_grid_search:
@@ -237,7 +238,13 @@ def obtain_parameters(
         
         def objective(trial): #function for Oputuna
             # 1. Sample hyperparameters
-            layer = trial.suggest_categorical("layer", layers)
+            if fixed_layer is not None: #if fixed_layer is given, do not search about layer in Oputuna searching
+                layer = fixed_layer
+
+                print("Using fixed layer: ", fixed_layer)
+            else:
+                layer = trial.suggest_categorical("layer", layers) #else, search about layers in Oputuna searching
+            
             learning_rate = trial.suggest_float("learning_rate", 1e-5, 1e-2, log=True)
             smooth_weight = trial.suggest_float("smooth_weight", 1e-6, 1e-2, log=True)
             sparse_weight = trial.suggest_float("sparse_weight", 1e-6, 1e-2, log=True)

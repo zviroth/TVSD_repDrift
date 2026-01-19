@@ -69,7 +69,7 @@ def load_trained_model(train_score_path, model_path, name,roi,layer = None, devi
 
     return trained_model,n_neurons#,good_neurons
 
-def plot_layer_corrs(parameter_path,name,layers,roi,single=False):
+def plot_layer_corrs(parameter_path):
 
     print('===========Parameters are loaded===========')
     f = open(parameter_path,"rb") #load pre-found grid
@@ -95,95 +95,98 @@ def plot_layer_corrs(parameter_path,name,layers,roi,single=False):
 
     return best_corr, best_layer
 
-def compute_val_corrs(data_filename,monkey_ID,trained_model, ROI, device='mps', threshold = None):
+def compute_val_corrs(data_filename,monkey_ID,trained_model, ROI, device='mps', threshold = None, mode="val_mua"):
 
     #1. load preprocessed data
     f = open(data_filename,"rb")
     cc = pickle.load(f)
 
-    #2. load validation image data
-    # val_img_data = cc['val_img'].to(device=device, dtype=torch.float32)
-    # val_img_data = cc['train_test_img'].to(device=device, dtype=torch.float32)
-    train_img = cc['train_img']
-    val_img_data = train_img[:40].to(device=device, dtype=torch.float32)  #get validation images only
+    #2. load validation data deoending on the given mode variable
+    if mode=='val_mua':
+        #img
+        train_img = cc['train_img']
+        val_img_data = train_img[:40].to(device=device, dtype=torch.float32)  #get validation images only
+        #mua
+        train_data = cc['train_mua']
+        val_data = train_data[:40]  #get validation MUA data only
+    elif mode=='test_mua':
+        #img
+        test_img = cc['test_img']
+        val_img_data = test_img.to(device=device, dtype=torch.float32)
+        #mua
+        val_data = cc['test_mua']  #load MUA data
+    else:
+        print(f"mode {mode} is not supported")
+        exit()
 
     #3. infer MUA with trained model for given validation image
     with torch.no_grad():
         val_outputs = trained_model(val_img_data).squeeze()
 
-    #4.1 load validation MUA data
-    # val_data = cc['val_mua']
-    # val_data = cc['train_test_mua']  #load MUA data
-    train_data = cc['train_mua']  #load MUA data
-    val_data = train_data[:40]  #get validation MUA data only
+    #4. retrieve all mean reliability and meeting electrodes mask passing given threshold
+    from train.dataset.check_signal import get_good_neurons
+    mean_reliab, channel_mask = get_good_neurons(monkey_ID=monkey_ID, ROI=ROI, reliab_threshold=threshold)
 
-    #4.2 use only good neurons passing given threshold [Optional]
-    if threshold is not None:
-        #retrieve reliability thresholding map
-        from train.dataset.check_signal import get_good_neurons
-        print("val_data: ", val_data.shape)
-        reliab_val_data, mean_reliab, channel_mask = get_good_neurons(val_data, monkey_ID=monkey_ID, ROI=ROI, reliab_threshold=threshold)
-        reliab_val_outputs = val_outputs[:,channel_mask]
-    else:
-        mean_reliab, channel_mask = None, None
-
-    #5. calculate correlation between ground truth of each neuron and infered MUA
-    corrs = []
+    #5. calculate correlation between ground truth of each neuron and inferred MUA for all neurons
+    all_corrs = []
     for n in range(val_outputs.shape[1]):
-        corrs.append(np.corrcoef(val_outputs[:,n].cpu().detach().numpy(),val_data[:,n])[1,0])
-    if threshold is not None:
-        reliab_corrs = []
-        for n in range(reliab_val_outputs.shape[1]):
-            reliab_corrs.append(np.corrcoef(reliab_val_outputs[:,n].cpu().detach().numpy(),reliab_val_data[:,n])[1,0])
-    else:
-        reliab_corrs = None
+        all_corrs.append(np.corrcoef(val_outputs[:,n].cpu().detach().numpy(),val_data[:,n])[1,0])
 
-    return corrs, reliab_corrs, mean_reliab, channel_mask
+    print("debug: ", val_img_data.shape, val_data.shape, val_outputs.shape, mean_reliab.shape, channel_mask.shape, np.array(all_corrs).shape)
+    #V1: torch.Size([100, 3, 224, 224]) (100, 512) torch.Size([100, 512]) (512,) (512,) (512,)
+    #V4: torch.Size([100, 3, 224, 224]) (100, 192) torch.Size([100, 192]) (256,) (256,) (192,)
 
-def good_neurons(trained_model,n_neurons,corrs,make_plots=True, mode="corrs_threshold"):
-    all_good_rfs = []
+    # exit()
+    return all_corrs, mean_reliab, channel_mask
+
+def good_neurons(trained_model,n_neurons,corrs,make_plots=True):
+    
+    all_rfs = []
     all_neurons = []
     goods = []
     bads = []
     for n in range(n_neurons):
         trained_model_rf = np.abs(np.reshape(trained_model.w_s[n].squeeze().detach().cpu().numpy(),
                           [np.sqrt(trained_model.w_s.shape[2]).astype('int'),np.sqrt(trained_model.w_s.shape[2]).astype('int')]))
-        if mode=="corrs_threshold" and corrs[n] > 0.0:
-            goods.append(n)
-            trained_model_rf_norm = (trained_model_rf+np.abs(trained_model_rf.min()))/(np.abs(trained_model_rf.max())+np.abs(trained_model_rf.min()))
-            all_good_rfs.append(trained_model_rf_norm)
-            if make_plots:
-                plt.imshow(trained_model_rf, cmap='seismic')
-                plt.colorbar()
-                plt.show()
-                plt.plot(trained_model.w_f[0,n].squeeze().detach().cpu().numpy())
-                plt.show()
-        elif mode=="corrs_threshold" and corrs[n] <= 0.0:
-            bads.append(n)
-        elif mode=="ALL":
-            if corrs[n] > 0.0: #save good neurons' index for post-process
-                goods.append(n)
-            all_neurons.append(n)
-            trained_model_rf_norm = (trained_model_rf+np.abs(trained_model_rf.min()))/(np.abs(trained_model_rf.max())+np.abs(trained_model_rf.min()))
-            all_good_rfs.append(trained_model_rf_norm)
-        else:
-            print("The mode is not implemented!")
-            exit()
+        #1. save index for all neurons
+        all_neurons.append(n)
+        trained_model_rf_norm = (trained_model_rf+np.abs(trained_model_rf.min()))/(np.abs(trained_model_rf.max())+np.abs(trained_model_rf.min()))
+        all_rfs.append(trained_model_rf_norm)
 
+        #2. save index for only goods
+        if corrs[n] > 0.0:
+            goods.append(n)
+        
+        #3. save index for bad neurons
+        if corrs[n] <= 0.0:
+            bads.append(n)
+
+        #4. plot each RF
+        if make_plots:
+            plt.imshow(trained_model_rf, cmap='seismic')
+            plt.colorbar()
+            plt.show()
+            plt.plot(trained_model.w_f[0,n].squeeze().detach().cpu().numpy())
+            plt.show()
+
+    #5. convert to numpy
+    all_neurons = np.array(all_neurons)
     goods = np.array(goods)
     bads = np.array(bads)
-    all_good_rfs = np.array(all_good_rfs)
+    all_rfs = np.array(all_rfs)
 
-    return goods, bads, all_good_rfs, all_neurons #if mode!="ALL", this is None
+    return all_neurons, goods, bads, all_rfs
 
 # def gaussian_RFs(RF_save_path,all_good_rfs,goods,corrs,all_corrs,pixperdeg,stim_size,mask_size,trained_model,name,roi,shift_x=0,shift_y=0):
-def gaussian_RFs(RF_save_path,all_good_rfs,used_neurons,all_neurons,corrs,pixperdeg,stim_size,mask_size,trained_model,name,roi,shift_x=0,shift_y=0, ch_info=None):
+def gaussian_RFs(RF_save_path,all_rfs,all_neurons,corrs,pixperdeg,stim_size,mask_size,trained_model,name,roi,shift_x=0,shift_y=0, condition_info=None):
     centrex = []
     centrey = []
     centres_raw_Ws_x = []  # raw gaussian center in Ws map coords
     centres_raw_Ws_y = []
     centrex_Ws = []
     centrey_Ws = []
+    x_rads = []
+    y_rads = []
     szx = []
     szy = []
     szdeg = []
@@ -191,37 +194,37 @@ def gaussian_RFs(RF_save_path,all_good_rfs,used_neurons,all_neurons,corrs,pixper
     sparsity = []
     all_feats = []
 
-    print("Spatial weights size: ", trained_model.w_s.shape, all_good_rfs.shape) #torch.Size([192, 1, 196, 1]) (180, 14, 14)
-    pixperdeg_reduced = all_good_rfs[0].shape[0]/all_good_rfs*pixperdeg
+    print("Spatial weights size: ", trained_model.w_s.shape, all_rfs.shape) #torch.Size([192, 1, 196, 1]) (180, 14, 14)
+    pixperdeg_reduced = all_rfs[0].shape[0]/all_rfs*pixperdeg
 
     #calculate the scale between RF dots and actual image pixels
-    scaling_f = stim_size/all_good_rfs[0].shape[0]
+    scaling_f = stim_size/all_rfs[0].shape[0]
 
     #define mask to convert actuall image resolution to RF image resolution
-    scaling_mask = mask_size/all_good_rfs[0].shape[0]
+    scaling_mask = mask_size/all_rfs[0].shape[0]
 
     #define mask to convert vision degree into the actual space
-    pixperdeg_reduced_mask = all_good_rfs[0].shape[0]/mask_size*pixperdeg
+    pixperdeg_reduced_mask = all_rfs[0].shape[0]/mask_size*pixperdeg
 
     #calculate the center of vision, just assume the center of stimulus
     fovea_x = stim_size/2 - shift_x
     fovea_y = stim_size/2 - shift_y
 
     #calculate the center of vision in Ws coordinate space
-    print("all_good_rfs[0].shape[0]: ", all_good_rfs[0].shape[0])
-    fovea_x_Ws = all_good_rfs[0].shape[0]/2 - shift_x
-    fovea_y_Ws = all_good_rfs[0].shape[0]/2 - shift_y
+    print("all_rfs[0].shape[0]: ", all_rfs[0].shape[0])
+    fovea_x_Ws = all_rfs[0].shape[0]/2 - shift_x
+    fovea_y_Ws = all_rfs[0].shape[0]/2 - shift_y
 
     #get common color range across neurons
-    global_vmax = np.max([np.max(np.abs(rf)) for rf in all_good_rfs])
+    global_vmax = np.max([np.max(np.abs(rf)) for rf in all_rfs])
 
-    print(f"Estimate {len(used_neurons)} neurons' RF fields")
+    print(f"Estimate {len(all_neurons)} neurons' RF fields")
     print("stim_size:", stim_size, "scaling_f:", scaling_f)
 
-    for n in range(len(used_neurons)): #estimate RF for each good neurons
+    for n in range(len(all_neurons)): #estimate RF for each good neurons
 
         # fit 2d Gaussian to W_s
-        data = all_good_rfs[n]
+        data = all_rfs[n]
         params = fitgaussian(data)
         fit = gaussian(*params)
         (height, y, x, width_y, width_x) = params # x and y are shifted in img coords
@@ -237,13 +240,22 @@ def gaussian_RFs(RF_save_path,all_good_rfs,used_neurons,all_neurons,corrs,pixper
         centres_raw_Ws_x.append(float(x))
         centres_raw_Ws_y.append(float(y))
 
-        # save calculated center of neurons' RF
+        # RF center in image size coordination, shifted with fovea position
         cx = x * scaling_f - fovea_x
         cy = fovea_y - y * scaling_f
 
+        # RF center in spatial map Ws coordination, shifted with fovea position
         cx_Ws = x - fovea_x_Ws
         cy_Ws = fovea_y_Ws - y
 
+        # RF center in degree coordination
+        pixperdeg = 26.9 #for F. for N: 28.9
+        x_deg = cx / pixperdeg
+        y_deg = cy / pixperdeg
+        x_rad = np.deg2rad(x_deg)
+        y_rad = np.deg2rad(y_deg)
+
+        # proparties for gaussian circles
         sx = 2 * 1.65 * width_x * scaling_f
         sy = 2 * 1.65 * width_y * scaling_f
 
@@ -265,13 +277,12 @@ def gaussian_RFs(RF_save_path,all_good_rfs,used_neurons,all_neurons,corrs,pixper
         #save calculated center of neurons' RF
         centrex.append(cx)
         centrey.append(cy)
-
         centrex_Ws.append(cx_Ws)
         centrey_Ws.append(cy_Ws)
-
-        #calculate the size of RF
-        szx.append(2*1.65*width_x*scaling_f)
-        szy.append(2*1.65*width_y*scaling_f)
+        szx.append(sx)
+        szy.append(sy)
+        x_rads.append(x_rad)
+        y_rads.append(y_rad)
 
         #calculate the size of RF based on degree
         szdeg.append(np.mean((2*1.65*width_x/pixperdeg_reduced,2*1.65*width_y/pixperdeg_reduced)))
@@ -291,7 +302,7 @@ def gaussian_RFs(RF_save_path,all_good_rfs,used_neurons,all_neurons,corrs,pixper
         masks.append(mask)
         
         #calculate the sparcity of W_s
-        feats = trained_model.w_f[0,used_neurons[n]].squeeze().detach().cpu().numpy()
+        feats = trained_model.w_f[0,all_neurons[n]].squeeze().detach().cpu().numpy()
         chn_spars = (1 - (((np.sum(np.abs(feats)) / len(feats)) ** 2) / (np.sum(np.abs(feats) ** 2) / len(feats)))) / (1 - (1 / len(feats)))
         sparsity.append(chn_spars)
         all_feats.append(feats)
@@ -310,18 +321,17 @@ def gaussian_RFs(RF_save_path,all_good_rfs,used_neurons,all_neurons,corrs,pixper
             "pixperdeg": pixperdeg,
             "shift_x": shift_x,
             "shift_y": shift_y,
-            "Ws_map_size": int(all_good_rfs[0].shape[0]),
+            "Ws_map_size": int(all_rfs[0].shape[0]),
             "scaling_f": float(scaling_f),
             "scaling_mask": float(scaling_mask),
             "fovea_img_px": (float(fovea_x), float(fovea_y)),
             "fovea_Ws_px": (float(fovea_x_Ws), float(fovea_y_Ws)),
-            "reliab_corrs": ch_info[0],
-            "mean_reliab": ch_info[1],
-            "channel_mask": ch_info[2],
-            "goods": ch_info[3],
+            "mean_reliab": condition_info[0],
+            "channel_mask": condition_info[1],
+            "goods": condition_info[2],
+            "bads": condition_info[3],
         },
         "neurons": {
-            "used_neurons": [int(g) for g in used_neurons],
             "all_neurons": [int(n) for n in all_neurons],
             "corrs": [float(c) for c in corrs],
             # Raw gaussian fit centers (Ws map pixel coordinates, origin = top-left of Ws map)
@@ -338,6 +348,10 @@ def gaussian_RFs(RF_save_path,all_good_rfs,used_neurons,all_neurons,corrs,pixper
             "center_img_fovea_px": {
                 "x": centrex,
                 "y": centrey,
+            },
+            "center_img_radian": {
+                "x": x_rads,
+                "y": y_rads,
             },
             # Optional: RF size summaries
             "rf_size_img_px": {
@@ -391,17 +405,17 @@ def gaussian_RFs(RF_save_path,all_good_rfs,used_neurons,all_neurons,corrs,pixper
     
     # all_corrs = np.moveaxis(all_corrs,0,-1)
     
-    output = {'used_neurons':used_neurons,
-             'all_good_rfs':all_good_rfs,
-             'cross_val_corr':corrs,
-            #  'layers_cross_val_corr':all_corrs,
-             'centrex':centrex,
-             'centrey':centrey,
-             'szx':szx,
-             'szy':szy,
-             'szdeg':szdeg,
-             'all_feats':all_feats,
-             'sparsity':sparsity}
+    # output = {'used_neurons':used_neurons,
+    #          'all_rfs':all_rfs,
+    #          'cross_val_corr':corrs,
+    #         #  'layers_cross_val_corr':all_corrs,
+    #          'centrex':centrex,
+    #          'centrey':centrey,
+    #          'szx':szx,
+    #          'szy':szy,
+    #          'szdeg':szdeg,
+    #          'all_feats':all_feats,
+    #          'sparsity':sparsity}
     
     # savemat(RF_save_path, output) #save .mat file in set output paths
 
