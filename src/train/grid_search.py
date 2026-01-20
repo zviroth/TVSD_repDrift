@@ -95,11 +95,12 @@ def obtain_parameters(
                             pretrained_model = inceptionv1(pretrained=True)
                             net = Model(pretrained_model,layer,n_neurons,device)
                             net.initialize()
-                            net = torch.nn.DataParallel(net)
+                            if device.type == "cuda" and torch.cuda.device_count() > 1:
+                                net = torch.nn.DataParallel(net)
                             net = net.to(device)
 
                             # loss function
-                            criterion = torch.nn.MSELoss()
+                            criterion = torch.nn.MSELoss(reduction="mean")
 
                             # optimizer and lr scheduler
                             optimizer = torch.optim.Adam(
@@ -136,7 +137,7 @@ def obtain_parameters(
                                 optimizer.zero_grad()
                                 outputs = net(img_batch).squeeze()
 
-                                loss = criterion(outputs, neural_batch.float(), reduction="mean") + smoothing_laplacian_loss(net.module.w_s, 
+                                loss = criterion(outputs, neural_batch.float()) + smoothing_laplacian_loss(net.module.w_s, 
                                                                                         device=device, 
                                                                                         weight=smooth_weight) \
                                                                                 + sparse_weight * torch.norm(net.module.w_f,1)
@@ -262,10 +263,11 @@ def obtain_parameters(
                     pretrained_model = inceptionv1(pretrained=True)
                     net = Model(pretrained_model, layer, n_neurons, device)
                     net.initialize()
-                    net = torch.nn.DataParallel(net).to(device)
+                    if device.type == "cuda" and torch.cuda.device_count() > 1:
+                        net = torch.nn.DataParallel(net).to(device)
 
                     # --- loss / optimizer / scheduler ---
-                    criterion = torch.nn.MSELoss()
+                    criterion = torch.nn.MSELoss(reduction="mean")
                     optimizer = torch.optim.Adam(
                         [net.module.w_s, net.module.w_f],
                         lr=learning_rate,
@@ -335,10 +337,11 @@ def obtain_parameters(
                 pretrained_model = inceptionv1(pretrained=True)
                 net = Model(pretrained_model, layer, n_neurons, device)
                 net.initialize()
-                net = torch.nn.DataParallel(net).to(device)
+                if device.type == "cuda" and torch.cuda.device_count() > 1:
+                    net = torch.nn.DataParallel(net).to(device)
 
                 # --- loss / optimizer / scheduler ---
-                criterion = torch.nn.MSELoss()
+                criterion = torch.nn.MSELoss(reduction="mean")
                 optimizer = torch.optim.Adam(
                     [net.module.w_s, net.module.w_f],
                     lr=learning_rate,

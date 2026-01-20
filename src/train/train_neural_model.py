@@ -143,7 +143,7 @@ train_data, train_test_data, train_img, train_test_img, n_neurons = load_data(ar
 if args.fixed_layer is None:
     from check_layers import filter_4d_layers
     model = inceptionv1(pretrained=True)
-    layers_4d, rejected = filter_4d_layers(model, layers, train_img[0], device="mps")
+    layers_4d, rejected = filter_4d_layers(model, layers, train_img[0], device=device)
     print("rejected layers:", rejected)
 
     layers = layers_4d
