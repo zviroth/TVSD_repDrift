@@ -92,19 +92,22 @@ def obtain_parameters(
                             iter1_done = True
 
                             # model, wrapped in DataParallel and moved to 'device'
-                            pretrained_model = inceptionv1(pretrained=True)
+                            pretrained_model = inceptionv1(pretrained=True).to(device)
                             net = Model(pretrained_model,layer,n_neurons,device)
                             net.initialize()
+                            net = net.to(device)
                             if device.type == "cuda" and torch.cuda.device_count() > 1:
                                 net = torch.nn.DataParallel(net)
-                            net = net.to(device)
+
+                            #check whther env supports multi GPU
+                            model_core = net.module if hasattr(net, "module") else net
 
                             # loss function
                             criterion = torch.nn.MSELoss(reduction="mean")
 
                             # optimizer and lr scheduler
                             optimizer = torch.optim.Adam(
-                                [net.module.w_s,net.module.w_f],
+                                [model_core.w_s,model_core.w_f],
                                 lr=learning_rate,
                                 weight_decay=weight_decay)
                             scheduler = torch.optim.lr_scheduler.StepLR(
@@ -137,10 +140,10 @@ def obtain_parameters(
                                 optimizer.zero_grad()
                                 outputs = net(img_batch).squeeze()
 
-                                loss = criterion(outputs, neural_batch.float()) + smoothing_laplacian_loss(net.module.w_s, 
+                                loss = criterion(outputs, neural_batch.float()) + smoothing_laplacian_loss(model_core.w_s, 
                                                                                         device=device, 
                                                                                         weight=smooth_weight) \
-                                                                                + sparse_weight * torch.norm(net.module.w_f,1)
+                                                                                + sparse_weight * torch.norm(model_core.w_f,1)
                                 #Other option for reduction is 'sum'
                                 #Loss calculation: MSE + Laplacian + L1 (+ L2)
 
@@ -260,16 +263,19 @@ def obtain_parameters(
                     print(f"--- Fold {fold_id+1}/{k} ---")
 
                     # --- model ---
-                    pretrained_model = inceptionv1(pretrained=True)
+                    pretrained_model = inceptionv1(pretrained=True).to(device)
                     net = Model(pretrained_model, layer, n_neurons, device)
                     net.initialize()
+                    net = net.to(device)
                     if device.type == "cuda" and torch.cuda.device_count() > 1:
                         net = torch.nn.DataParallel(net).to(device)
+
+                    model_core = net.module if hasattr(net, "module") else net
 
                     # --- loss / optimizer / scheduler ---
                     criterion = torch.nn.MSELoss(reduction="mean")
                     optimizer = torch.optim.Adam(
-                        [net.module.w_s, net.module.w_f],
+                        [model_core.w_s, model_core.w_f],
                         lr=learning_rate,
                         weight_decay=weight_decay
                     )
@@ -302,8 +308,8 @@ def obtain_parameters(
 
                         loss = (
                             criterion(outputs, neural_batch.float())
-                            + smoothing_laplacian_loss(net.module.w_s, device=device, weight=smooth_weight)
-                            + sparse_weight * torch.norm(net.module.w_f, 1)
+                            + smoothing_laplacian_loss(model_core.w_s, device=device, weight=smooth_weight)
+                            + sparse_weight * torch.norm(model_core.w_f, 1)
                         )
                         loss.backward()
                         optimizer.step()
@@ -334,16 +340,19 @@ def obtain_parameters(
                 set_seed(seed)
 
                 # --- model ---
-                pretrained_model = inceptionv1(pretrained=True)
+                pretrained_model = inceptionv1(pretrained=True).to(device)
                 net = Model(pretrained_model, layer, n_neurons, device)
                 net.initialize()
+                net = net.to(device)
                 if device.type == "cuda" and torch.cuda.device_count() > 1:
                     net = torch.nn.DataParallel(net).to(device)
+
+                model_core = net.module if hasattr(net, "module") else net
 
                 # --- loss / optimizer / scheduler ---
                 criterion = torch.nn.MSELoss(reduction="mean")
                 optimizer = torch.optim.Adam(
-                    [net.module.w_s, net.module.w_f],
+                    [model_core.w_s, model_core.w_f],
                     lr=learning_rate,
                     weight_decay=weight_decay
                 )
@@ -384,8 +393,8 @@ def obtain_parameters(
 
                     loss = (
                         criterion(outputs, neural_batch.float())
-                        + smoothing_laplacian_loss(net.module.w_s, device=device, weight=smooth_weight)
-                        + sparse_weight * torch.norm(net.module.w_f, 1)
+                        + smoothing_laplacian_loss(model_core.w_s, device=device, weight=smooth_weight)
+                        + sparse_weight * torch.norm(model_core.w_f, 1)
                     )
                     loss.backward()
                     optimizer.step()
@@ -418,7 +427,11 @@ def obtain_parameters(
         print("Best validation corr:", study.best_value)
 
         best = study.best_trial
-        best_layer = best.params["layer"]
+        if fixed_layer is not None:
+            best_layer = fixed_layer
+        else:
+            best_layer = best.params["layer"]
+
         learning_rate = best.params["learning_rate"]
         smooth_weight = best.params["smooth_weight"]
         sparse_weight = best.params["sparse_weight"]

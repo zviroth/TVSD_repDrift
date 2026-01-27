@@ -215,7 +215,7 @@ print("val_mua  and train_test_data shape: ", val_mua.shape, train_data.shape, v
 
 #training
 if args.train: # model, wrapped in DataParallel and moved to 'device'
-    pretrained_model = inceptionv1(pretrained=True) #load pretrained model
+    pretrained_model = inceptionv1(pretrained=True).to(device) #load pretrained model
     net = Model(pretrained_model,layer,n_neurons,device) #best layer from grid search is used to train mapping functions
     if load_snapshot:
         net.load_state_dict(torch.load(
@@ -225,18 +225,20 @@ if args.train: # model, wrapped in DataParallel and moved to 'device'
         print('Loaded snap ' + args.snapshot)
     else:
         net.initialize()
+        net = net.to(device)
         print('Initialized using Xavier')
 
     if device.type == "cuda": #only for cuda?
         net = torch.nn.DataParallel(net)
 
     net = net.to(device)
+    model_core = net.module if hasattr(net, "module") else net
     print(f"Training on {device}")
 
     # optimizer and lr scheduler
     if device.type == "cuda":
         optimizer = torch.optim.Adam(
-            [net.module.w_s,net.module.w_f],
+            [model_core.w_s,model_core.w_f],
             lr=learning_rate,
             weight_decay=weight_decay)
     elif device.type == "mps":
@@ -283,8 +285,8 @@ if args.train: # model, wrapped in DataParallel and moved to 'device'
         #3. Calculate current loss
         if device.type == "cuda":
             loss = criterion(outputs, neural_batch.float()) \
-                + smoothing_laplacian_loss(net.module.w_s, device=device, weight=smooth_weight) \
-                + sparse_weight * torch.norm(net.module.w_f,1)
+                + smoothing_laplacian_loss(model_core.w_s, device=device, weight=smooth_weight) \
+                + sparse_weight * torch.norm(model_core.w_f,1)
         elif device.type == "mps":
             loss = criterion(outputs, neural_batch.float()) \
                 + smoothing_laplacian_loss(model_core.w_s, device=device, weight=smooth_weight) \

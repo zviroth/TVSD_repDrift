@@ -16,7 +16,7 @@ class Model(nn.Module):
         self.debug = debug
         self.ann = fix_parameters(pretrained_model)
         self.inc_features = FeatureExtractor(self.ann, layers=[self.layer])
-        dummy_input = torch.ones(1, 3, 224, 224)
+        dummy_input = torch.ones(1, 3, 224, 224).to(device)
         dummy_feats = self.inc_features(dummy_input)
         self.mod_shape = dummy_feats[self.layer].shape
         if self.debug:

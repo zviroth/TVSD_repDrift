@@ -30,75 +30,65 @@ from tqdm import tqdm
 from .helper import gaussian, moments, fitgaussian, load, gabor_patch, occlude_pic
 from .neural_model import Model
 
-def load_trained_model(train_score_path, model_path, name,roi,layer = None, device='mps'):
-   
-    # if layer is None:
-    #     data_filename = gen_path + name + '/snapshots/grid_search_array'+ roi + '.pkl'
-    #     f = open(data_filename,"rb")
-    #     cc = pickle.load(f)
-    #     val_corrs = cc['val_corrs']
-    #     params = cc['params']
-    #     val_corrs = np.array(val_corrs)
-    #     layer = params[np.where(val_corrs==val_corrs.max())[0][0].astype('int')][0]
+
+import logging
+logger = logging.getLogger(__name__)
+logging.basicConfig(level=logging.INFO)
+
+
+# def neural_model_loader(mapping_model_path, n_neurons, single_layer = None, device='mps'):
+#     if os.path.isdir(mapping_model_path): #if directory is given as parameter_path, run through directory and find the each files
+#         mapping_model_paths = os.path.join(mapping_model_path, [f for f in listdir(mapping_model_path) if f.endswith('.pkl')])
+
+#         for mapping_model_path in mapping_model_paths:
+#             mapping_model = torch.load(mapping_model_path,map_location=torch.device('cpu'))
+
     
-    n_neurons = 0
     
-    #define variables based on the model train history
-    if isfile(train_score_path):
-        f = open(train_score_path,"rb")
+    
+    
+#     #load models based on the variables
+#     print("loading layer: ", layer, n_neurons) #mixed3b 1344
+#     pretrained_model = inceptionv1(pretrained=True) #pure Inception V1 model
+#     trained_model = Model(pretrained_model,layer,n_neurons,device=device).eval() #Extract certain layer from Inception V1 model
+
+#     #load Inception V1 first and attach model_path, which is trained mapping model between image features and MUA..? I am not sure
+#     trained_model.load_state_dict(torch.load(model_path,map_location=torch.device('cpu'))) #first load model on CPU, to prevent error due to loading model first on MPS
+#     trained_model = trained_model.to('mps') #then make sure the model is on the MPS
+
+#     return trained_model,n_neurons#,good_neurons
+
+def meta_info_dict_loader(parameter_path, train_score_path):
+
+    parameter_dict = {}
+    if os.path.isdir(parameter_path): #if directory is given as parameter_path, run through directory and find the each files
+        parameter_paths = [os.path.join(parameter_path, f) for f in listdir(parameter_path) if f.endswith('.pkl')]
+        for parameter_path in parameter_paths:
+            #get layer name
+            layer_name = parameter_path.split('_')[-1].replace('.pkl', '')
+            logger.info(f"Processing layer: {layer_name} from {parameter_path}")
+
+            #load parameters
+            f = open(parameter_path,"rb") #load pre-found grid
+            cc = pickle.load(f)
+            parameter_dict[layer_name] = {'val_corrs': cc['val_corrs'], 'params': cc['params']}
+
+    else: #if single file is given as parameter_path
+        logger.info('===========Parameters are loaded===========')
+        layer_name = parameter_path.split('_')[-1].replace('.pkl', '')
+        print(f"Processing layer: {layer_name} from {parameter_path}")
+        f = open(parameter_path,"rb") #load pre-found grid
         cc = pickle.load(f)
-        val_corrs = np.array(cc['val_corrs'])
-        n_neurons = len(val_corrs)
-        print(f"retrieved parameters: n_neurons = {n_neurons}, layer = {layer}, val_corrs = {val_corrs.shape}")
-        # n_neurons = 1344, layer = mixed3b, val_corrs = (1344,)
-                
-    # if n_neurons == 0:
-    #     data_filename = gen_path + name + '/data_THINGS_array'+ roi +'_v1.pkl'
-    #     f = open(data_filename,"rb")
-    #     cc = pickle.load(f)
-    #     val_data = cc['val_data']
-    #     n_neurons = val_data.shape[1]
+        parameter_dict[layer_name] = {'val_corrs': cc['val_corrs'], 'params': cc['params']}
 
-    #load models based on the variables
-    print("loading layer: ", layer, n_neurons) #mixed3b 1344
-    pretrained_model = inceptionv1(pretrained=True) #pure Inception V1 model
-    trained_model = Model(pretrained_model,layer,n_neurons,device=device).eval() #Extract certain layer from Inception V1 model
+    logger.info(f"Loaded layers: {list(parameter_dict.keys())}")
 
-    trained_model.load_state_dict(torch.load(model_path,map_location=torch.device('cpu'))) #first load model on CPU, to prevent error due to loading model first on MPS
-    trained_model = trained_model.to('mps') #then make sure the model is on the MPS
+    return parameter_dict
 
-    return trained_model,n_neurons#,good_neurons
-
-def plot_layer_corrs(parameter_path):
-
-    print('===========Parameters are loaded===========')
-    f = open(parameter_path,"rb") #load pre-found grid
-    cc = pickle.load(f)
-    val_corrs = cc['val_corrs']
-    params = cc['params']
-
-    # get the index of max val_corrs and retrieve corresponding params
-    best_idx = int(np.nanargmax(val_corrs))  # index of best validation corr (ignores NaNs)
-    best_corr = float(val_corrs[best_idx])
-    best_params = params[best_idx]
-
-    # saved as [layer, learning_rate, smooth_weight, sparse_weight, weight_decay]
-    best_layer = best_params[0]
-    learning_rate = best_params[1]
-    smooth_weight = best_params[2]
-    sparse_weight = best_params[3]
-    weight_decay = best_params[4]
-
-    print("best_corr:", best_corr)
-    print("best_layer:", best_layer)
-    print("best_params:", best_params)
-
-    return best_corr, best_layer
-
-def compute_val_corrs(data_filename,monkey_ID,trained_model, ROI, device='mps', threshold = None, mode="val_mua"):
+def compute_val_corrs(data_path,monkey_ID,trained_model, ROI, device='mps', threshold = None, mode="val_mua"):
 
     #1. load preprocessed data
-    f = open(data_filename,"rb")
+    f = open(data_path,"rb")
     cc = pickle.load(f)
 
     #2. load validation data deoending on the given mode variable
@@ -129,22 +119,29 @@ def compute_val_corrs(data_filename,monkey_ID,trained_model, ROI, device='mps', 
 
     #5. calculate correlation between ground truth of each neuron and inferred MUA for all neurons
     all_corrs = []
+    goods = []
+    all_neurons = []
     for n in range(val_outputs.shape[1]):
-        all_corrs.append(np.corrcoef(val_outputs[:,n].cpu().detach().numpy(),val_data[:,n])[1,0])
+        all_neurons.append
+        val_corr = np.corrcoef(val_outputs[:,n].cpu().detach().numpy(),val_data[:,n])[1,0]
+        all_corrs.append(val_corr)
+        if val_corr > 0:
+            goods.append(n)
 
-    print("debug: ", val_img_data.shape, val_data.shape, val_outputs.shape, mean_reliab.shape, channel_mask.shape, np.array(all_corrs).shape)
+    print("debug: ", np.array(goods).shape, val_img_data.shape, val_data.shape, val_outputs.shape, mean_reliab.shape, channel_mask.shape, np.array(all_corrs).shape)
     #V1: torch.Size([100, 3, 224, 224]) (100, 512) torch.Size([100, 512]) (512,) (512,) (512,)
     #V4: torch.Size([100, 3, 224, 224]) (100, 192) torch.Size([100, 192]) (256,) (256,) (192,)
 
     # exit()
-    return all_corrs, mean_reliab, channel_mask
+    return {"all_neurons": all_neurons, "all_corrs": all_corrs, "mean_reliab": mean_reliab, "channel_mask": channel_mask, "goods": goods}
 
-def good_neurons(trained_model,n_neurons,corrs,make_plots=True):
-    
+def infer_RF(trained_model, n_neurons, device='mps'):
+
     all_rfs = []
     all_neurons = []
     goods = []
     bads = []
+
     for n in range(n_neurons):
         trained_model_rf = np.abs(np.reshape(trained_model.w_s[n].squeeze().detach().cpu().numpy(),
                           [np.sqrt(trained_model.w_s.shape[2]).astype('int'),np.sqrt(trained_model.w_s.shape[2]).astype('int')]))
@@ -153,32 +150,71 @@ def good_neurons(trained_model,n_neurons,corrs,make_plots=True):
         trained_model_rf_norm = (trained_model_rf+np.abs(trained_model_rf.min()))/(np.abs(trained_model_rf.max())+np.abs(trained_model_rf.min()))
         all_rfs.append(trained_model_rf_norm)
 
-        #2. save index for only goods
-        if corrs[n] > 0.0:
-            goods.append(n)
-        
-        #3. save index for bad neurons
-        if corrs[n] <= 0.0:
-            bads.append(n)
+    return np.array(all_rfs)
 
-        #4. plot each RF
-        if make_plots:
-            plt.imshow(trained_model_rf, cmap='seismic')
-            plt.colorbar()
-            plt.show()
-            plt.plot(trained_model.w_f[0,n].squeeze().detach().cpu().numpy())
-            plt.show()
+def good_neurons(mapping_model_path,data_path,monkey_ID, ROI, device='mps'):
 
-    #5. convert to numpy
-    all_neurons = np.array(all_neurons)
-    goods = np.array(goods)
-    bads = np.array(bads)
-    all_rfs = np.array(all_rfs)
+    results = {}
+    meta_results = {}
 
-    return all_neurons, goods, bads, all_rfs
+    if os.path.isdir(mapping_model_path): #if directory is given as parameter_path, run through directory and find the each files
+        logger.info('===========Loading multiple trained mapping models===========')
+        mapping_model_paths = [os.path.join(mapping_model_path, f) for f in listdir(mapping_model_path) if f.endswith('.pt')]
+
+        for mapping_model_path in mapping_model_paths:
+            #1. extract InceptionV1 layer
+            layer_name = mapping_model_path.split('_')[-1].replace('.pt', '')
+
+            #2. load trained linear mapping model
+            mapping_model = torch.load(mapping_model_path,map_location=torch.device('cpu'))
+            n_neurons = mapping_model['w_s'].shape[0]
+
+            #3. load InceptionV1 model
+            InceptionV1 = inceptionv1(pretrained=True) #pure Inception V1 model
+            trained_model = Model(InceptionV1,layer_name,n_neurons,device=device).eval() #Extract certain layer from Inception V1 model
+
+            #4. combine InceptionV1 and trained mapping model to connect between image features and MUA signal
+            trained_model.load_state_dict(mapping_model) #first load model on CPU, to prevent error due to loading model first on MPS
+            trained_model = trained_model.to(device) #then make sure the model is on the MPS
+
+            #5. calculate validation correlations based on validation data, comparing the model's output and GT of MUA
+            threshold = 0.3 #same as article
+            meta_results[layer_name] = compute_val_corrs(data_path,monkey_ID, trained_model, ROI, device='mps', threshold = threshold, mode="val_mua")
+    
+            #6. infer RF for all neurons using loaded neural model, check the quality depending on the val corrs, which indicate how much the model could infer the MUA well on small validation dataset
+            results[layer_name] = infer_RF(trained_model,n_neurons,device=device) #give inferred all_rfs
+
+    else: #if single trained mapping model is given
+        logger.info('===========Loading single trained mapping model===========')
+        layer_name = mapping_model_path.split('_')[-1].replace('.pt', '')
+
+        #1. extract InceptionV1 layer
+        layer_name = mapping_model_path.split('_')[-1].replace('.pt', '')
+
+        #2. load trained linear mapping model
+        mapping_model = torch.load(mapping_model_path,map_location=torch.device('cpu'))
+        n_neurons = mapping_model['w_s'].shape[0]
+        logger.info(f"Processing layer: {layer_name} from {mapping_model_path}, n_neurons: {n_neurons}")
+
+        #3. load InceptionV1 model
+        InceptionV1 = inceptionv1(pretrained=True) #pure Inception V1 model
+        trained_model = Model(InceptionV1,layer_name,n_neurons,device=device).eval() #Extract certain layer from Inception V1 model
+
+        #4. combine InceptionV1 and trained mapping model to connect between image features and MUA signal
+        trained_model.load_state_dict(mapping_model) #first load model on CPU, to prevent error due to loading model first on MPS
+        trained_model = trained_model.to(device) #then make sure the model is on the MPS
+
+        #5. calculate validation correlations based on validation data, comparing the model's output and GT of MUA
+        threshold = 0.3 #same as article
+        meta_results[layer_name] = compute_val_corrs(data_path,monkey_ID, trained_model, ROI, device='mps', threshold = threshold, mode="val_mua")
+
+        #6. infer RF for all neurons using loaded neural model, check the quality depending on the val corrs, which indicate how much the model could infer the MUA well on small validation dataset
+        results[layer_name] = infer_RF(trained_model,n_neurons,device=device) #give inferred all_rfs
+
+    return results, meta_results
 
 # def gaussian_RFs(RF_save_path,all_good_rfs,goods,corrs,all_corrs,pixperdeg,stim_size,mask_size,trained_model,name,roi,shift_x=0,shift_y=0):
-def gaussian_RFs(RF_save_path,all_rfs,all_neurons,corrs,pixperdeg,stim_size,mask_size,trained_model,name,roi,shift_x=0,shift_y=0, condition_info=None):
+def gaussian_RFs(RF_save_path,all_rfs,all_neurons,corrs,pixperdeg,stim_size,mask_size,trained_model,name,roi,shift_x=0,shift_y=0, meta_results=None, layer=None):
     centrex = []
     centrey = []
     centres_raw_Ws_x = []  # raw gaussian center in Ws map coords
@@ -192,9 +228,9 @@ def gaussian_RFs(RF_save_path,all_rfs,all_neurons,corrs,pixperdeg,stim_size,mask
     szdeg = []
     masks = []
     sparsity = []
-    all_feats = []
+    # all_feats = []
 
-    print("Spatial weights size: ", trained_model.w_s.shape, all_rfs.shape) #torch.Size([192, 1, 196, 1]) (180, 14, 14)
+    # print("Spatial weights size: ", trained_model.w_s.shape, all_rfs.shape) #torch.Size([192, 1, 196, 1]) (180, 14, 14)
     pixperdeg_reduced = all_rfs[0].shape[0]/all_rfs*pixperdeg
 
     #calculate the scale between RF dots and actual image pixels
@@ -302,10 +338,10 @@ def gaussian_RFs(RF_save_path,all_rfs,all_neurons,corrs,pixperdeg,stim_size,mask
         masks.append(mask)
         
         #calculate the sparcity of W_s
-        feats = trained_model.w_f[0,all_neurons[n]].squeeze().detach().cpu().numpy()
-        chn_spars = (1 - (((np.sum(np.abs(feats)) / len(feats)) ** 2) / (np.sum(np.abs(feats) ** 2) / len(feats)))) / (1 - (1 / len(feats)))
-        sparsity.append(chn_spars)
-        all_feats.append(feats)
+        # feats = trained_model.w_f[0,all_neurons[n]].squeeze().detach().cpu().numpy()
+        # chn_spars = (1 - (((np.sum(np.abs(feats)) / len(feats)) ** 2) / (np.sum(np.abs(feats) ** 2) / len(feats)))) / (1 - (1 / len(feats)))
+        # sparsity.append(chn_spars)
+        # all_feats.append(feats)
         # plt.show()
 
     plt.close('all')
@@ -326,10 +362,9 @@ def gaussian_RFs(RF_save_path,all_rfs,all_neurons,corrs,pixperdeg,stim_size,mask
             "scaling_mask": float(scaling_mask),
             "fovea_img_px": (float(fovea_x), float(fovea_y)),
             "fovea_Ws_px": (float(fovea_x_Ws), float(fovea_y_Ws)),
-            "mean_reliab": condition_info[0],
-            "channel_mask": condition_info[1],
-            "goods": condition_info[2],
-            "bads": condition_info[3],
+            "mean_reliab": meta_results["mean_reliab"],
+            "channel_mask": meta_results["channel_mask"],
+            "goods": meta_results["goods"],
         },
         "neurons": {
             "all_neurons": [int(n) for n in all_neurons],
@@ -364,7 +399,7 @@ def gaussian_RFs(RF_save_path,all_rfs,all_neurons,corrs,pixperdeg,stim_size,mask
     }
 
     
-    out_path = os.path.join(RF_save_path, f"RF_centers_{name}_{roi}.pkl")
+    out_path = os.path.join(RF_save_path, f"RF_centers_{name}_{roi}_{layer}.pkl")
     with open(out_path, "wb") as f:
         pickle.dump(save_dict, f)
 
@@ -373,35 +408,35 @@ def gaussian_RFs(RF_save_path,all_rfs,all_neurons,corrs,pixperdeg,stim_size,mask
     exit()
 
 
-    from .plot_RF import plot_all_RF
-    plot_all_RF(cx=centrex_Ws, cy=centrey_Ws)
+    # from .plot_RF import plot_all_RF
+    # plot_all_RF(cx=centrex_Ws, cy=centrey_Ws)
 
-    masks = np.array(masks)
-    centrex = np.array(centrex)
-    centrey = np.array(centrey)
-    szx = np.array(szx)
-    szy = np.array(szy)
-    szdeg = np.array(szdeg)
-    sparsity = np.array(sparsity)
-    all_feats = np.array(all_feats)
+    # masks = np.array(masks)
+    # centrex = np.array(centrex)
+    # centrey = np.array(centrey)
+    # szx = np.array(szx)
+    # szy = np.array(szy)
+    # szdeg = np.array(szdeg)
+    # sparsity = np.array(sparsity)
+    # all_feats = np.array(all_feats)
 
-     # plot:
-    labels = ['Sparsity index','Frequency (neurons)','']
-    c = '#3399ff'
-    xline = [np.nanmedian(sparsity)] #display median of sparcity
-    fig1, ax = plt.subplots()
-    ax.hist(sparsity,bins=10,color=c)
-    if len(xline) != 0:
-        plt.axvline(xline[0], color='k', linestyle='dashed')
-    if len(labels) != 0:
-        ax.set_xlabel(labels[0])
-        ax.set_ylabel(labels[1])
-        ax.set_title(labels[2])
-    ax.set_xlim([0,1])
-    ax.spines['top'].set_visible(False)
-    ax.spines['right'].set_visible(False)
-    ax.set_title('Feature sparsness:')
-    plt.show()
+    #  # plot:
+    # labels = ['Sparsity index','Frequency (neurons)','']
+    # c = '#3399ff'
+    # xline = [np.nanmedian(sparsity)] #display median of sparcity
+    # fig1, ax = plt.subplots()
+    # ax.hist(sparsity,bins=10,color=c)
+    # if len(xline) != 0:
+    #     plt.axvline(xline[0], color='k', linestyle='dashed')
+    # if len(labels) != 0:
+    #     ax.set_xlabel(labels[0])
+    #     ax.set_ylabel(labels[1])
+    #     ax.set_title(labels[2])
+    # ax.set_xlim([0,1])
+    # ax.spines['top'].set_visible(False)
+    # ax.spines['right'].set_visible(False)
+    # ax.set_title('Feature sparsness:')
+    # plt.show()
     
     # all_corrs = np.moveaxis(all_corrs,0,-1)
     
