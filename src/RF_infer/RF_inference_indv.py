@@ -51,14 +51,13 @@ def parse_args() -> argparse.Namespace:
 
     # --- MEI / stimulus constants ---
     args.add_argument("--seed", type=int, default=0, help="Random seed for MEI generation.")
-    args.add_argument("--pixperdeg", type=float, default=25.92, help="Pixels per degree.")
     args.add_argument("--stim_size", type=int, default=500, help="Stimulus size (pixels).")
     args.add_argument("--mask_size", type=int, default=128, help="Mask size (pixels).")
     args.add_argument("--shift_x", type=int, default=100, help="Stimulus x-shift (pixels).")
     args.add_argument("--shift_y", type=int, default=100, help="Stimulus y-shift (pixels).")
     args.add_argument("--data_path", type=str, help="preprocessed data including MUA and images")
     args.add_argument("--parameter_path", type=str, help="results from GridSearch")
-    args.add_argument("--train_score_path", type=str, help="score saved in the model training")
+    args.add_argument("--train_score_path", type=str, default=None, help="score saved in the model training")
     args.add_argument("--model_path", type=str, help="trained models")
     args.add_argument("--device", type=str, help="device to run")
     args.add_argument("--reliab", type=float, default=None, help="use reliable neurons")
@@ -93,6 +92,9 @@ def plot_corr_and_reliability(corrs, mean_reliab, title="corr & reliability", re
 def main() -> int:
     args = parse_args()
 
+
+    import torch
+    device = "mps" if torch.backends.mps.is_available() else "cpu"
     # -------------------------
     # Inference loop start
     # -------------------------
@@ -102,7 +104,7 @@ def main() -> int:
 
     # 1. Show the details of the model
     layers = None
-    meta_info_dict = npc.meta_info_dict_loader(args.parameter_path, args.train_score_path) # In this implementation, only one score using certain layer is given, so this is not neccesary
+    meta_info_dict = npc.meta_info_dict_loader(args.parameter_path, args.train_score_path, args.ROI[0]) # In this implementation, only one score using certain layer is given, so this is not neccesary
     logger.info(f"Available layers in parameter dict: {list(meta_info_dict.keys())}")
 
     # 2. Load trained model for that layer
@@ -119,18 +121,17 @@ def main() -> int:
 
     # 5. Select good neurons which the trained model could infer its MUA properly from image latents, extracted from the best layer
     # all_neurons, goods, bads, all_rfs = npc.good_neurons(monkey_model, n_neurons, corrs, make_plots=False)
-    results, meta_results = npc.good_neurons(mapping_model_path=args.model_path,data_path=args.data_path,monkey_ID=args.monkey_ID[0], ROI=args.ROI[0], device='mps')
+    results, meta_results = npc.good_neurons(mapping_model_path=args.model_path,data_path=args.data_path,monkey_ID=args.monkey_ID[0], ROI=args.ROI[0], device=device)
 
     # 6. fit Gaussian to estimate RF centers
     for layer in results.keys():
         logger.info(f"Layer: {layer}, inferred RF shape: {np.array(results[layer]).shape}")
-        RF_save_path = args.RF_save_path + f"/{args.monkey_ID[0]}"
-        _ = npc.gaussian_RFs(
-            RF_save_path,
+        npc.gaussian_RFs(
+            args.RF_save_path,
             all_rfs=results[layer], #estimated RF for all neurons, all layers
             all_neurons=meta_results[layer]["all_neurons"], #index for all neurons
             corrs=meta_results[layer]["all_corrs"], #correlation for all neurons
-            pixperdeg=args.pixperdeg,
+            pixperdeg = 26.9 if args.monkey_ID[0] == "F" else 28.9,
             stim_size=args.stim_size,
             mask_size=args.mask_size,
             # trained_model=monkey_model,

@@ -9,7 +9,7 @@
 
 MONKEY='F'
 # ROIS=('V1' 'V4' 'IT')
-ROIS=('V1')
+ROIS=('V4')
 DEVICE='mps'
 
 BASE="/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis"
@@ -38,7 +38,6 @@ for ROI in "${ROIS[@]}"; do
     --model_path "$MODEL_PATH" \
     --device "$DEVICE" \
     --seed 0 \
-    --pixperdeg 25.92 \
     --stim_size 500 \
     --mask_size 128 \
     --shift_x 100 \

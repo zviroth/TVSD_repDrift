@@ -12,13 +12,12 @@ from .load_mat import load_mat_file
 
 import matplotlib.pyplot as plt
 
-def get_good_neurons(monkey_ID, ROI, reliab_threshold=0.3):
+def get_good_neurons(monkey_ID, ROI, reliab_threshold=0.3, data_path=None, toml_path='/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/MUA_analysis/src/train/config/config.toml'):
 
     # Load all normalized data
-    all_data = load_mat_file('/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/TVSD/monkeyF/THINGS_normMUA.mat')
+    all_data = load_mat_file(data_path)
 
     # Get reliability threshold for the specified ROI
-    toml_path = "/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/MUA_analysis/src/train/config/config.toml"
     cfg = toml.load(toml_path)
     index_start, index_end = cfg[f"map_{monkey_ID}"][ROI]
     print(f"data of ROI:{ROI} are from {index_start} to {index_end}")
