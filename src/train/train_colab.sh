@@ -7,13 +7,14 @@ fi
 
 DATE=$(date +"%b_${DAY}${SUFFIX}_%H%M")
 
-MONKEY='N'
+MONKEY='F'
+# ROIS=('V1' 'V4' 'IT')
 ROIS=('IT')
-# ROIS=('IT')
-# FIXED_LAYERS=('conv2d1' 'conv2d2' 'mixed3a' 'mixed3b' 'mixed4a' 'mixed4b' 'mixed4c' 'mixed4d' 'mixed4e' 'mixed5a' 'mixed5b')
-FIXED_LAYERS=('mixed3a' 'mixed3b' 'mixed4a' 'mixed4b' 'mixed4c' 'mixed4d' 'mixed4e' 'mixed5a' 'mixed5b')
+FIXED_LAYERS=('conv2d1' 'conv2d2' 'mixed3a' 'mixed3b' 'mixed4a' 'mixed4b' 'mixed4c' 'mixed4d' 'mixed4e' 'mixed5a' 'mixed5b')
+# FIXED_LAYERS=('mixed4e' 'mixed5a' 'mixed5b')
 
-BASE="/content/drive/MyDrive/Yu_folder"
+# BASE="/content/drive/MyDrive/Yu_folder" #/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/MUA_analysis
+BASE="/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis" #for local environment
 SRC="${BASE}/MUA_analysis/src/train/train_neural_model.py"
 CONFIG="${BASE}/MUA_analysis/src/train/config/config.toml"
 LAYERS_LIST="${BASE}/Data/model_configs/inceptionv1_layers.txt"
@@ -25,7 +26,8 @@ for ROI in "${ROIS[@]}"; do
     DATA_PATH="${BASE}/Data/processed_data/data_${MONKEY}_${ROI}.pkl"
     LOSS_SAVE_PATH="${BASE}/Data/${DATE}/training/loss/loss_figures_${MONKEY}_${ROI}_${FIX_LAYER}.png"
     SCORE_PATH="${BASE}/Data/${DATE}/training/score/score_${MONKEY}_${ROI}_${FIX_LAYER}.pkl"
-    GRID_PATH="${BASE}/Data/${DATE}/training/grid_results/params_${MONKEY}_${ROI}_${FIX_LAYER}.pkl"
+    # GRID_PATH="${BASE}/Data/${DATE}/training/grid_results/params_${MONKEY}_${ROI}_${FIX_LAYER}.pkl"
+    GRID_PATH="/content/drive/MyDrive/Yu_folder/Data/HPO_results/${MONKEY}/params_${MONKEY}_${ROI}_${FIX_LAYER}.pkl" #training
     OUTPUT_PATH="${BASE}/Data/${DATE}/training/model_outputs/" #need to add checkpoints name in the program
     LOG_PATH="${BASE}/Data/${DATE}/training/logs/run_${MONKEY}_${ROI}_${FIX_LAYER}.log"
 
@@ -43,13 +45,15 @@ for ROI in "${ROIS[@]}"; do
       --layer "$LAYER" \
       --grid_output "$GRID_PATH" \
       --grid_save_epochs 10 \
-      --use_Optuna \
       --train \
       --fixed_layer "$FIX_LAYER" \
+      --train_per_array \
+      --reliab_threshold 0.3 \
+      --train_on_good_neurons \
       2>&1 | tee "$LOG_PATH"
       # --use_Optuna \
+      # --grid_save_epochs 10 \
       # --train \
-      # --grid_search \
       # --grid_debug \
       # --use_CV
   done

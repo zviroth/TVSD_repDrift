@@ -242,5 +242,5 @@ def plot_figure():
     plt.show()
 
 
-if __name__ == "__main__":
+if __name__ == "__main__": #python -m src.plots.P_corrs_per_layer
     plot_figure()

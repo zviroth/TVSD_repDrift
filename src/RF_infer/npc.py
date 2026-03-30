@@ -81,7 +81,7 @@ def meta_info_dict_loader(parameter_path, train_score_path, ROI=None):
     else: #if single file is given as parameter_path
         logger.info('===========Parameters are loaded===========')
         layer_name = parameter_path.split('_')[-1].replace('.pkl', '')
-        print(f"Processing layer: {layer_name} from {parameter_path}")
+        logger.info(f"Processing layer: {layer_name} from {parameter_path}")
         f = open(parameter_path,"rb") #load pre-found grid
         cc = pickle.load(f)
         parameter_dict[layer_name] = {'val_corrs': cc['val_corrs'], 'params': cc['params']}
@@ -90,7 +90,7 @@ def meta_info_dict_loader(parameter_path, train_score_path, ROI=None):
 
     return parameter_dict
 
-def compute_val_corrs(data_path,monkey_ID,trained_model, ROI, device=None, threshold = None, mode="val_mua"):
+def compute_val_corrs(data_path,monkey_ID,trained_model, ROI, device=None, threshold = None, mode="val_mua", array_id=None):
 
     #1. load preprocessed data
     f = open(data_path,"rb")
@@ -106,12 +106,16 @@ def compute_val_corrs(data_path,monkey_ID,trained_model, ROI, device=None, thres
         val_data = train_data[:40]  #get validation MUA data only
     elif mode=='test_mua':
         #img
+        # test_img = cc['test_img'][:1]
         test_img = cc['test_img']
         val_img_data = test_img.to(device=device, dtype=torch.float32)
         #mua
         val_data = cc['test_mua']  #load MUA data
+        # val_data = np.mean(val_data, axis=0, keepdims=True)
+        logger.info(f"Loaded test data - img shape: {val_img_data.shape}, mua shape: {val_data.shape}")
+        #torch.Size([100, 3, 224, 224]), mua shape: (100, 320) -> 100 images are already averaged across 30 repetition
     else:
-        print(f"mode {mode} is not supported")
+        logger.error(f"mode {mode} is not supported")
         exit()
 
     #3. infer MUA with trained model for given validation image
@@ -120,10 +124,31 @@ def compute_val_corrs(data_path,monkey_ID,trained_model, ROI, device=None, thres
 
     #4. retrieve all mean reliability and meeting electrodes mask passing given threshold
     from train.dataset.check_signal import get_good_neurons
-    # mean_reliab, channel_mask = get_good_neurons(monkey_ID=monkey_ID, ROI=ROI, reliab_threshold=threshold)
-    mean_reliab, channel_mask = get_good_neurons(monkey_ID=monkey_ID, ROI=ROI, reliab_threshold=threshold, data_path=f"/content/drive/MyDrive/Yu_folder/TVSD/monkey{monkey_ID}/THINGS_normMUA.mat", toml_path='/content/drive/MyDrive/Yu_folder/MUA_analysis/src/train/config/config.toml')
+    # base_path = "/content/drive/MyDrive/Yu_folder"
+    base_path = "/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis"
+    mean_reliab, channel_mask = get_good_neurons(monkey_ID=monkey_ID, ROI=ROI, reliab_threshold=threshold, data_path=f"{base_path}/TVSD/monkey{monkey_ID}/THINGS_normMUA_{monkey_ID}.mat", toml_path=f"{base_path}/MUA_analysis/src/train/config/config.toml")
+    logger.info(f"example data: {mean_reliab[:10]}, channel_mask: {channel_mask.shape}, threshold: {threshold}")
 
-    #5. calculate correlation between ground truth of each neuron and inferred MUA for all neurons
+    #debug
+    for i in range(0,5):
+        dummy_mask = channel_mask[64*(i):64*(i+1)]
+        logger.info(f"array {i} - {64*(i), 64*(i+1)}: {np.sum(dummy_mask)} neurons in mask")
+
+    #[Optional] slice the data based on given arrayID
+    logger.info(f"[debug: araryID-{array_id}] - mean_reliab, channel_mask: {mean_reliab.shape, channel_mask.shape, val_img_data.shape, val_outputs.shape}")
+    #((320,), (320,), torch.Size([40, 3, 224, 224]), torch.Size([40, 44]))
+    if array_id is not None:
+        mean_reliab = mean_reliab[64*(array_id):64*(array_id+1)]
+        channel_mask = channel_mask[64*(array_id):64*(array_id+1)]
+        val_data = val_data[:, 64*(array_id):64*(array_id+1)]
+        logger.info(f"sliced val data: {val_data.shape, array_id}") #(40, 64)
+        val_data = val_data[:,channel_mask] #remove bad electrode which did not pass reliable thresholds(=0.3)
+
+    # val_outputs = val_outputs.unsqueeze(0)
+    logger.info(f"[debug: araryID-{array_id}] - mean_reliab, channel_mask: {mean_reliab.shape, channel_mask.shape, val_img_data.shape, val_outputs.shape, val_data.shape}")
+    #mean_reliab, channel_mask: ((64,), (64,), torch.Size([1, 3, 224, 224]), torch.Size([1, 44]), (1, 44))
+
+    #5. calculate correlation between ground truth of each neuron and inferred MUA for all neurons for each give ROI data
     all_corrs = []
     goods = []
     all_neurons = []
@@ -134,13 +159,16 @@ def compute_val_corrs(data_path,monkey_ID,trained_model, ROI, device=None, thres
         if val_corr > 0:
             goods.append(n)
 
-    print("debug: ", np.array(goods).shape, val_img_data.shape, val_data.shape, val_outputs.shape, mean_reliab.shape, channel_mask.shape, np.array(all_corrs).shape)
+    # print("val_corr: ", val_corr)
+    # exit()
+
+    logger.info(f"debug: {np.array(goods).shape, val_img_data.shape, val_data.shape, val_outputs.shape, mean_reliab.shape, channel_mask.shape, np.array(all_corrs).shape}")
+    #IR-01array: (34,) torch.Size([40, 3, 224, 224]) (40, 64) torch.Size([40, 48]) (64,) (64,) (48,)
     #V1: debug:  (497,) torch.Size([40, 3, 224, 224]) (40, 512) torch.Size([40, 512]) (512,) (512,) (512,)
     #V4: debug:  (166,) torch.Size([40, 3, 224, 224]) (40, 192) torch.Size([40, 192]) (192,) (192,) (192,)
     #IT: debug:  (272,) torch.Size([40, 3, 224, 224]) (40, 320) torch.Size([40, 320]) (320,) (320,) (320,)
+
     
-    
-    exit()
     return {"all_neurons": all_neurons, "all_corrs": all_corrs, "mean_reliab": mean_reliab, "channel_mask": channel_mask, "goods": goods}
 
 def infer_RF(trained_model, n_neurons, device=None):
@@ -161,7 +189,6 @@ def infer_RF(trained_model, n_neurons, device=None):
     return np.array(all_rfs)
 
 
-
 def normalize_state_dict(ckpt: dict) -> dict:
     # checkpoint dict 形式を吸収
     if isinstance(ckpt, dict) and "state_dict" in ckpt and isinstance(ckpt["state_dict"], dict):
@@ -169,7 +196,6 @@ def normalize_state_dict(ckpt: dict) -> dict:
     else:
         sd = ckpt
 
-    # DataParallel prefix を吸収 + 旧命名を吸収
     out = {}
     for k, v in sd.items():
         if k.startswith("module."):
@@ -182,21 +208,25 @@ def normalize_state_dict(ckpt: dict) -> dict:
     return out
 
 
-def good_neurons(mapping_model_path,data_path,monkey_ID, ROI, device=None):
+def good_neurons(mapping_model_path,data_path,monkey_ID, ROI, device=None, threshold = 0.3):
 
     results = {}
     meta_results = {}
 
     if os.path.isdir(mapping_model_path): #if directory is given as parameter_path, run through directory and find the each files
         logger.info('===========Loading multiple trained mapping models===========')
+        #0. get model paths corresponding to each arrayID
         mapping_model_paths = [os.path.join(mapping_model_path, f) for f in listdir(mapping_model_path) if f.endswith('.pt')]
 
         for mapping_model_path in mapping_model_paths:
-            #1. extract InceptionV1 layer
+            #1. extract InceptionV1 layer -> each array will have only one Inception layer
             layer_name = mapping_model_path.split('_')[-1].replace('.pt', '')
             used_roi = mapping_model_path.split('_')[-2]
-            if used_roi != ROI:
-                # logger.info(f"[Model's ROI={used_roi}, ROI={ROI}] Skipping layer: {layer_name} from {mapping_model_path}")
+            array_id = int(mapping_model_path.split('_')[-3]) #Note that array_id is local
+
+            logger.info(f"original extraceted array ID - {int(mapping_model_path.split('_')[-3])}, fixed - {array_id}")
+
+            if used_roi != ROI: #make sure set ROI and used ROI are the same
                 continue
 
             logger.info(f"[Model's ROI={used_roi}, ROI={ROI}] Processing layer: {layer_name} from {mapping_model_path}")
@@ -205,8 +235,8 @@ def good_neurons(mapping_model_path,data_path,monkey_ID, ROI, device=None):
             mapping_model = torch.load(mapping_model_path,map_location=torch.device('cpu'))
             mapping_model = normalize_state_dict(mapping_model)
             sd = mapping_model["state_dict"] if isinstance(mapping_model, dict) and "state_dict" in mapping_model else mapping_model
-            print("stored keys in the model: ", list(sd.keys())[:30])
-            n_neurons = mapping_model['w_s'].shape[0]
+            n_neurons = mapping_model['w_s'].shape[0] #should be the same number as one array good electrodes -> around 50
+            logger.info(f"n_neurons: {n_neurons}")
 
             #3. load InceptionV1 model
             InceptionV1 = inceptionv1(pretrained=True) #pure Inception V1 model
@@ -217,11 +247,13 @@ def good_neurons(mapping_model_path,data_path,monkey_ID, ROI, device=None):
             trained_model = trained_model.to(device) #then make sure the model is on the MPS
 
             #5. calculate validation correlations based on validation data, comparing the model's output and GT of MUA
-            threshold = 0.3 #same as article
-            meta_results[layer_name] = compute_val_corrs(data_path,monkey_ID, trained_model, ROI, device=device, threshold = threshold, mode="val_mua")
+            #[Option] if array_ID is given, compute_val_corrs will use only set array to calculate val corrs
+            #The combination of giving arrayID and ROI=None -> return the val corrs for one array
+            key = f"{layer_name}_array{array_id}"
+            meta_results[key] = compute_val_corrs(data_path,monkey_ID, trained_model, ROI=ROI, device=device, threshold = threshold, mode="test_mua", array_id=array_id)
     
             #6. infer RF for all neurons using loaded neural model, check the quality depending on the val corrs, which indicate how much the model could infer the MUA well on small validation dataset
-            results[layer_name] = infer_RF(trained_model,n_neurons,device=device) #give inferred all_rfs
+            results[key] = infer_RF(trained_model,n_neurons,device=device) #give inferred all_rfs
 
     else: #if single trained mapping model is given
         logger.info('===========Loading single trained mapping model===========')
@@ -229,6 +261,8 @@ def good_neurons(mapping_model_path,data_path,monkey_ID, ROI, device=None):
 
         #1. extract InceptionV1 layer
         layer_name = mapping_model_path.split('_')[-1].replace('.pt', '')
+        used_roi = mapping_model_path.split('_')[-2]
+        array_id = mapping_model_path.split('_')[-3] #here should be ALL
 
         #2. load trained linear mapping model
         mapping_model = torch.load(mapping_model_path,map_location=torch.device('cpu'))
@@ -244,16 +278,17 @@ def good_neurons(mapping_model_path,data_path,monkey_ID, ROI, device=None):
         trained_model = trained_model.to(device) #then make sure the model is on the MPS
 
         #5. calculate validation correlations based on validation data, comparing the model's output and GT of MUA
-        threshold = 0.3 #same as article
-        meta_results[layer_name] = compute_val_corrs(data_path,monkey_ID, trained_model, ROI, device=device, threshold = threshold, mode="val_mua")
+        #Here ROI is given, no arrayID -> return val corrs for entire ROI electrodes
+        key = f"{layer_name}_array{array_id}"
+        meta_results[key] = compute_val_corrs(data_path,monkey_ID, trained_model, ROI, device=device, threshold = threshold, mode="val_mua", array_id=None)
 
         #6. infer RF for all neurons using loaded neural model, check the quality depending on the val corrs, which indicate how much the model could infer the MUA well on small validation dataset
-        results[layer_name] = infer_RF(trained_model,n_neurons,device=device) #give inferred all_rfs
+        results[key] = infer_RF(trained_model,n_neurons,device=device) #give inferred all_rfs
 
     return results, meta_results
 
 # def gaussian_RFs(RF_save_path,all_good_rfs,goods,corrs,all_corrs,pixperdeg,stim_size,mask_size,trained_model,name,roi,shift_x=0,shift_y=0):
-def gaussian_RFs(RF_save_path,all_rfs,all_neurons,corrs,pixperdeg,stim_size,mask_size,trained_model,name,roi,shift_x=0,shift_y=0, meta_results=None, layer=None):
+def gaussian_RFs(RF_save_path,all_rfs,all_neurons,corrs,pixperdeg,stim_size,mask_size,trained_model,name,roi,shift_x=0,shift_y=0, meta_results=None, key=None):
     centrex = []
     centrey = []
     centres_raw_Ws_x = []  # raw gaussian center in Ws map coords
@@ -286,15 +321,13 @@ def gaussian_RFs(RF_save_path,all_rfs,all_neurons,corrs,pixperdeg,stim_size,mask
     fovea_y = stim_size/2 - shift_y
 
     #calculate the center of vision in Ws coordinate space
-    print("all_rfs[0].shape[0]: ", all_rfs[0].shape[0])
     fovea_x_Ws = all_rfs[0].shape[0]/2 - shift_x
     fovea_y_Ws = all_rfs[0].shape[0]/2 - shift_y
 
     #get common color range across neurons
     global_vmax = np.max([np.max(np.abs(rf)) for rf in all_rfs])
 
-    print(f"Estimate {len(all_neurons)} neurons' RF fields")
-    print("stim_size:", stim_size, "scaling_f:", scaling_f)
+    logger.info(f"Estimate {len(all_neurons)} neurons' RF fields")
 
     for n in range(len(all_neurons)): #estimate RF for each good neurons
 
@@ -324,7 +357,6 @@ def gaussian_RFs(RF_save_path,all_rfs,all_neurons,corrs,pixperdeg,stim_size,mask
         cy_Ws = fovea_y_Ws - y
 
         # RF center in degree coordination
-        pixperdeg = 26.9 #for F. for N: 28.9
         x_deg = cx / pixperdeg
         y_deg = cy / pixperdeg
         x_rad = np.deg2rad(x_deg)
@@ -438,11 +470,11 @@ def gaussian_RFs(RF_save_path,all_rfs,all_neurons,corrs,pixperdeg,stim_size,mask
     }
 
     
-    out_path = os.path.join(RF_save_path, f"RF_centers_{name}_{roi}_{layer}.pkl")
+    out_path = os.path.join(RF_save_path, f"RF_centers_{name}_{roi}_{key}.pkl")
     with open(out_path, "wb") as f:
         pickle.dump(save_dict, f)
 
-    print(f"[Saved] RF centers dict -> {out_path}")
+    logger.info(f"[Saved] RF centers dict -> {out_path}")
 
 
     # from .plot_RF import plot_all_RF

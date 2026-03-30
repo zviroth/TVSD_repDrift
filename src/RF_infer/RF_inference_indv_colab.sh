@@ -8,7 +8,7 @@
 # DATE=$(date +"%b_${DAY}${SUFFIX}_%H%M")
 
 MONKEY='F'
-ROIS=('V1' 'V4' 'IT')
+ROIS=('IT')
 DEVICE='cuda'
 
 BASE="/content/drive/MyDrive/Yu_folder"

@@ -99,53 +99,41 @@ def main() -> int:
     # Inference loop start
     # -------------------------
     
-    print("======================")
-    print(f"Processing: {args.monkey_ID[0]}, {args.ROI[0]}")
+    logger.info("======================")
+    logger.info(f"Processing: {args.monkey_ID[0]}, {args.ROI[0]}")
 
-    # 1. Show the details of the model
+    # 1. get the details of the model
     layers = None
     meta_info_dict = npc.meta_info_dict_loader(args.parameter_path, args.train_score_path, args.ROI[0]) # In this implementation, only one score using certain layer is given, so this is not neccesary
     logger.info(f"Available layers in parameter dict: {list(meta_info_dict.keys())}")
 
-    # 2. Load trained model for that layer
-    # monkey_model, n_neurons = npc.load_trained_model(args.train_score_path, args.model_path, args.monkey_ID[0], args.ROI[0], best_layer)
-    
-    # 3. Compute validation correlations based on validation data, comparing the model's output and GT of MUA
-    # threshold = 0.3 #same as article
-    # mode="test_mua"
-    # corrs, mean_reliab, channel_mask = npc.compute_val_corrs(args.data_path, args.monkey_ID[0], monkey_model, args.ROI[0], device=args.device, threshold = threshold, mode=mode)
-    # print(f"all corrs: {np.array(corrs).shape}, mean_reliab: {mean_reliab.shape}, the number of good neurons: {np.sum(channel_mask)}")
-    
-    # 4. compare corrs and mean_reliab in the same plot
-    # plot_corr_and_reliability(corrs, mean_reliab, title=f"{args.monkey_ID[0]}: Comparison between correlation and reliability")
-
-    # 5. Select good neurons which the trained model could infer its MUA properly from image latents, extracted from the best layer
-    # all_neurons, goods, bads, all_rfs = npc.good_neurons(monkey_model, n_neurons, corrs, make_plots=False)
+    # 2. Select good neurons which the trained model could infer its MUA properly from image latents, extracted from the best layer
     results, meta_results = npc.good_neurons(mapping_model_path=args.model_path,data_path=args.data_path,monkey_ID=args.monkey_ID[0], ROI=args.ROI[0], device=device)
+    #above two will store num_of_array(16) * num_of_layers(11) in array ID mode
 
-    # 6. fit Gaussian to estimate RF centers
-    for layer in results.keys():
-        logger.info(f"Layer: {layer}, inferred RF shape: {np.array(results[layer]).shape}")
+    logger.info(f"results keys: {results.keys(), meta_results.keys()}")
+
+    # 3. fit Gaussian to estimate RF centers
+    for key in results.keys():
+        logger.info(f"key: {key}, inferred RF shape: {np.array(results[key]).shape}")
         npc.gaussian_RFs(
             args.RF_save_path,
-            all_rfs=results[layer], #estimated RF for all neurons, all layers
-            all_neurons=meta_results[layer]["all_neurons"], #index for all neurons
-            corrs=meta_results[layer]["all_corrs"], #correlation for all neurons
+            all_rfs=results[key], #estimated RF for all neurons, all keys
+            all_neurons=meta_results[key]["all_neurons"], #index for all neurons
+            corrs=meta_results[key]["all_corrs"], #correlation for all neurons
             pixperdeg = 26.9 if args.monkey_ID[0] == "F" else 28.9,
             stim_size=args.stim_size,
             mask_size=args.mask_size,
-            # trained_model=monkey_model,
-            trained_model=None,
+            trained_model=None, #do not save the trained model here
             name=args.monkey_ID[0],
             roi=args.ROI[0],
             shift_x=args.shift_x,
             shift_y=args.shift_y,
-            meta_results=meta_results[layer], #for doing condition both corr>0.0 and reliability, take OR between channel_mask and goods
-            layer=layer,
-            #ch_info: all reliablity, index for reliable neurons, index for default good corrs neurons, index for bad neurons
+            meta_results=meta_results[key], #for doing condition both corr>0.0 and reliability, take OR between channel_mask and goods
+            key=key,
         )
 
-    # 7. Generate MEIs
+    # [Optional] Generate MEIs
     # npc.generate_MEIS(gen_path, monkey_model, monkey_name, goods, roi)
 
     return 0

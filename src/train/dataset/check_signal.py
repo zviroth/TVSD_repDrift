@@ -11,21 +11,33 @@ import random
 from .load_mat import load_mat_file
 
 import matplotlib.pyplot as plt
+import logging
+logger = logging.getLogger(__name__)
+logging.basicConfig(level=logging.INFO)
 
-def get_good_neurons(monkey_ID, ROI, reliab_threshold=0.3, data_path=None, toml_path='/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/MUA_analysis/src/train/config/config.toml'):
+def get_good_neurons(monkey_ID, ROI=None, reliab_threshold=0.3, data_path=None, toml_path='/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/MUA_analysis/src/train/config/config.toml'):
 
     # Load all normalized data
     all_data = load_mat_file(data_path)
+    logger.info(f"Loaded data from {data_path}. Keys: {list(all_data.keys())}, with threshold: {reliab_threshold}. Given monkey ID: {monkey_ID}")
 
     # Get reliability threshold for the specified ROI
-    cfg = toml.load(toml_path)
-    index_start, index_end = cfg[f"map_{monkey_ID}"][ROI]
-    print(f"data of ROI:{ROI} are from {index_start} to {index_end}")
+    if ROI is not None:
+        cfg = toml.load(toml_path)
+        index_start, index_end = cfg[f"map_{monkey_ID}"][ROI]
+        reliab = all_data['reliab'][:, index_start-1:index_end]
 
-    reliab = all_data['reliab'][:, index_start-1:index_end]
+        logger.info(f"data of ROI:{ROI} are from {index_start} to {index_end}. sliced data: {reliab.shape}")
+        logger.info(f"[debug] - all_data['reliab']: {all_data['reliab'].shape, reliab.shape}")
+        #((435, 1024), (435, 320))
+    else:
+        reliab = all_data['reliab']
+
     mean_reliab = np.mean(reliab, axis=0)  # shape: (n_neurons,)
+    logger.info(f"Calculated mean reliability across pairs. Shape: {mean_reliab.shape}")
 
     channel_mask = mean_reliab >= reliab_threshold
+    logger.info(f"sum of electrodes above {reliab_threshold}: {np.sum(channel_mask)}")
 
     return mean_reliab, channel_mask
 

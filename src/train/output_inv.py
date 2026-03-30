@@ -4,7 +4,6 @@ import time
 
 
 
-
 def run_validation_step(
     epoch,
     cfg,
@@ -29,7 +28,10 @@ def run_validation_step(
     print("val_img_data:", val_img_data.dtype, val_img_data.device, val_neural_data.dtype, val_neural_data.device) #val_img_data: torch.float32 mps:0 torch.float32 mps:0
 
     val_outputs = net(val_img_data).squeeze()
-    val_loss = criterion(val_outputs, val_neural_data)
+    print("val_outputs and val_neural_data: ", val_outputs.shape, val_neural_data.shape)
+    val_loss = criterion(val_outputs, val_neural_data) 
+    #task: maybe one is wrong data type
+    # if not (target.size() == input.size())
 
     print("val_outputs: ", val_outputs[:,0].shape, val_neural_data[:,0].shape) #val_outputs:  torch.Size([40]) torch.Size([40])
 

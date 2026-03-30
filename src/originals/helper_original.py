@@ -235,4 +235,3 @@ class occlude_pic(object):
     def __call__(self,img): 
         occluded_input = img[0] * (1-self.mask_t) + self.occluder_t * self.mask_t
         return occluded_input[None,:,:,:]
-

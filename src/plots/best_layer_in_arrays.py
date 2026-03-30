@@ -13,35 +13,36 @@ from src.plots.align_array import plot_val_arrays
 
 def build_best_layer_vector_1024(rf_dir: str, monkey: str):
     monkey = monkey.upper()
-    rois = ["V1", "IT", "V4"]  # ★この順で 1..16 の並びに対応させる想定
+    # rois = ["V1", "IT", "V4"]  # ★この順で 1..16 の並びに対応させる想定
+    rois = ["IT"]
 
     per = {}
     for roi in rois:
         per[roi] = build_best_layer_map_for_roi(rf_dir, monkey, roi)
 
     best_vec = np.concatenate([
-        per["V1"]["best_layer_global_idx"],
+        # per["V1"]["best_layer_global_idx"],
         per["IT"]["best_layer_global_idx"],
-        per["V4"]["best_layer_global_idx"],
+        # per["V4"]["best_layer_global_idx"],
     ]).astype(float)  # ★-1 を入れるので float
 
     best_corr = np.concatenate([
-        per["V1"]["best_corr"],
+        # per["V1"]["best_corr"],
         per["IT"]["best_corr"],
-        per["V4"]["best_corr"],
+        # per["V4"]["best_corr"],
     ]).astype(float)
 
     reliab = np.concatenate([
-        per["V1"]["reliab"],
+        # per["V1"]["reliab"],
         per["IT"]["reliab"],
-        per["V4"]["reliab"],
+        # per["V4"]["reliab"],
     ]).astype(float)
 
-    if monkey == "F" and best_vec.size != 1024:
-        raise RuntimeError(
-            f"[F] Expected 1024 electrodes, but got {best_vec.size}. "
-            f"Check RF pkls electrode counts (V1/IT/V4)."
-        )
+    # if monkey == "F" and best_vec.size != 1024:
+    #     raise RuntimeError(
+    #         f"[F] Expected 1024 electrodes, but got {best_vec.size}. "
+    #         f"Check RF pkls electrode counts (V1/IT/V4)."
+    #     )
 
     return best_vec, best_corr, reliab
 
@@ -103,7 +104,7 @@ def plot_best_layers_in_array(
     return best_vec_plot
 
 
-if __name__ == "__main__":
+if __name__ == "__main__": #python -m src.plots.best_layer_in_arrays
     
     monkey = "F"
     rf_dir = f"/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/Data/{monkey}"

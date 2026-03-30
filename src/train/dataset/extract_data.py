@@ -12,28 +12,6 @@ import argparse
 from load_mat import load_mat_file, retrieve_exp_imgs
 
 
-def split_test_train(image_ids, train_mua, test_percent=0.2, seed=42):
-    # --- 1) split indices (keys) with shuffle ---
-    keys = list(image_ids.keys())
-    random.Random(seed).shuffle(keys)
-
-    n_total = len(keys)
-    n_test = round(n_total * test_percent)
-
-    test_idx = keys[:n_test]
-    train_idx = keys[n_test:]  # remainder
-
-    # --- 2) split image_ids dict using the same indices ---
-    test_image_ids = {k: image_ids[k] for k in test_idx}
-    train_image_ids = {k: image_ids[k] for k in train_idx}
-
-    test_mua = train_mua[test_idx]  # advanced indexing
-    train_mua = train_mua[train_idx]
-
-    print("data length: ", len(test_image_ids), len(train_image_ids), test_mua.shape, train_mua.shape)
-    return test_image_ids, train_image_ids, test_mua, train_mua
-
-
 def build_argparser():
     p = argparse.ArgumentParser(description="Extract TVSD MUA + corresponding THINGS images and save as pkl.")
 
@@ -48,8 +26,6 @@ def build_argparser():
     p.add_argument("--THINGS_path", default=None, type=str, help="path to actual THINGS images directory")
 
     # Split params
-    p.add_argument("--split_data", action="store_true")
-    p.add_argument("--test_percent", default=0.2, type=float, help="Train split fraction for held-out train-test set.")
     p.add_argument("--seed", default=42, type=int, help="Random seed for splitting.")
 
     # Output
@@ -58,6 +34,8 @@ def build_argparser():
     # Image preprocessing
     p.add_argument("--img_size", default=224, type=int, help="Resize images to this size (default 224).")
 
+
+    
     return p
 
 
@@ -80,26 +58,16 @@ def main():
     train_mua = data["train_MUA"][:, index_start - 1:index_end]
     test_mua = data["test_MUA"][:, index_start - 1:index_end]
     print(f"{args.ROI} train data shape: {train_mua.shape}")
-    print(f"{args.ROI} test  data shape: {test_mua.shape}")
+    print(f"{args.ROI} test  data shape: {test_mua.shape}, data: {data["test_MUA"].shape}")
 
-    # --- retrieve image IDs ---
-    image_ids = load_mat_file(
+    train_image_ids = load_mat_file(
         args.things_imgs_mat,
         mode="hdf5storage",
         data_type="train_imgs",
         THINGS_PATH=args.THINGS_path
     )
 
-    if args.split_data:
-        train_test_image_ids, train_image_ids, train_test_mua, train_mua = split_test_train(
-            image_ids, train_mua, test_percent=args.test_percent, seed=args.seed
-        )
-    else:
-        train_test_image_ids = None
-        train_image_ids = image_ids
-        train_test_mua = None
-        train_mua = train_mua
-
+    #for test images, both averaged test and test reps MUA
     test_image_ids = load_mat_file(
         args.things_imgs_mat,
         mode="hdf5storage",
@@ -119,27 +87,20 @@ def main():
     import time
     start = time.time()
 
+    # ---- normal mode (existing behavior) ----
     train_img, train_labels = retrieve_exp_imgs(exp_img_dict=train_image_ids, imgs_path=args.THINGS_path, transform=transform)
     test_img, test_labels = retrieve_exp_imgs(exp_img_dict=test_image_ids, imgs_path=args.THINGS_path, transform=transform)
-    
-    if args.split_data:
-        train_test_img, train_test_labels = retrieve_exp_imgs(exp_img_dict=train_test_image_ids, imgs_path=args.THINGS_path, transform=transform)
-        print("train_test: ", train_test_img.shape, train_test_labels.shape, train_test_mua.shape)
-    else:
-        train_test_img, train_test_labels = None, None
-
     print("image retrieval time: ", time.time() - start)
 
     output = {
         "train_img": train_img,
-        "train_test_img": train_test_img,
         "test_img": test_img,
         "train_mua": train_mua,
-        "train_test_mua": train_test_mua,
         "test_mua": test_mua,
         "train_labels": train_labels,
-        "train_test_labels": train_test_labels,
         "test_labels": test_labels,
+        "train_img_paths": [train_image_ids[i] for i in range(len(train_image_ids))],
+        "test_img_paths": [test_image_ids[i] for i in range(len(test_image_ids))],
     }
 
     os.makedirs(os.path.dirname(args.output_path), exist_ok=True)

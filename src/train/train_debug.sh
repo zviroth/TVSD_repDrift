@@ -1,5 +1,5 @@
 MONKEY='F'
-ROI='V1'   # ←ここだけ変えればOK
+ROI='V1'
 
 BASE="/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis"
 SRC="${BASE}/MUA_analysis/src/train/train_neural_model.py"

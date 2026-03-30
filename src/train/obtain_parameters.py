@@ -8,7 +8,10 @@ import torch
 from lucent.util import set_seed
 
 from tqdm import tqdm
-
+import json
+import logging
+logger = logging.getLogger(__name__)
+logging.basicConfig(level=logging.INFO)
 
 def median_corr(pred, true):
     # pred/true: (N, n_neurons)
@@ -52,35 +55,67 @@ def obtain_parameters(
         use_CV=False,
         debug=False,
         fixed_layer=None,
+        train_array_id = None,
+        channel_mask = None,
+        manual_parameter_json=None,
     ):
     iter1_done = False
     if use_grid_search:
 
-        print('Starting grid search...')
+        logger.info('Starting grid search...')
         params = []
-        val_corrs = []
+        val_corrs = [] #for average corrs across electrodes
+        all_corrs = [] #for all corrs for each electrode
 
-        total_combos = (
-            len(layers)
-            * len(learning_rates)
-            * len(smooth_weights)
-            * len(sparse_weights)
-            * len(weight_decays)
-            * grid_epochs
-        )
-        print(f"Total grid search combinations: {total_combos}")
+        if fixed_layer is not None and fixed_layer != "ALL":
+            layers = [fixed_layer]
+        
+        if manual_parameter_json is not None:
+            with open(manual_parameter_json, "r") as f:
+                manual_parameter_json = json.load(f)
+                manual_parameter_json = [param for array_params in manual_parameter_json.values() for param in array_params]
+            total_combos = len(manual_parameter_json)
+        else:
+            total_combos = (
+                len(layers)
+                * len(learning_rates)
+                * len(smooth_weights)
+                * len(sparse_weights)
+                * len(weight_decays)
+            )
+        
+        logger.info(f"Total grid search combinations: {total_combos}")
         pbar = tqdm(total=total_combos)
+        manual_index = 0
 
         for layer in layers:
-            print('======================')
-            print('Backbone: ' + layer)
+            logger.info(f"Backbone: {layer}")
             for learning_rate in learning_rates:
                 for smooth_weight in smooth_weights:
                     for sparse_weight in sparse_weights:
                         for weight_decay in weight_decays:
 
-                            print(f"Current settings: layer={layer}, lr={learning_rate}, smooth={smooth_weight}, sparse={sparse_weight}, wd={weight_decay}")
+                            if manual_parameter_json is not None:
+                                if manual_index < len(manual_parameter_json):
+                                    param_dict = manual_parameter_json[manual_index]
+
+                                    layer = param_dict["layer"]
+                                    learning_rate = param_dict["learning_rate"]
+                                    smooth_weight = param_dict["smooth_weight"]
+                                    sparse_weight = param_dict["sparse_weight"]
+                                    weight_decay = param_dict["weight_decay"]
+                                    observed_corr = param_dict["score"]
+                                else:
+                                    # exit()
+                                    break
+                                manual_index += 1
+                            else:
+                                observed_corr = None
                             
+                            logger.info(f"[{manual_index} - {observed_corr}]: Current settings: layer={layer}, lr={learning_rate}, smooth={smooth_weight}, sparse={sparse_weight}, wd={weight_decay}")
+                            # if manual_index > 0:
+                            #     continue
+
                             set_seed(seed)
                             if iter1_done:
                                 del pretrained_model
@@ -95,9 +130,9 @@ def obtain_parameters(
                             pretrained_model = inceptionv1(pretrained=True).to(device)
                             net = Model(pretrained_model,layer,n_neurons,device)
                             net.initialize()
-                            net = net.to(device)
                             if device.type == "cuda" and torch.cuda.device_count() > 1:
                                 net = torch.nn.DataParallel(net)
+                            net = net.to(device)
 
                             #check whther env supports multi GPU
                             model_core = net.module if hasattr(net, "module") else net
@@ -169,7 +204,8 @@ def obtain_parameters(
                                     for n in range(val_outputs.shape[1]):
                                         corrs.append(np.corrcoef(val_outputs[:,n].cpu().detach().numpy(),neural_batch[:,n].squeeze().cpu().detach().numpy())[1,0])
                                     val_corr = np.median(corrs)
-
+                                    all_corr = np.array(corrs)
+                                    
                                     # print and plot time / loss
                                     print('======')
                                     print(time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime()))
@@ -182,6 +218,9 @@ def obtain_parameters(
 
                             params.append([layer,learning_rate,smooth_weight,sparse_weight,weight_decay])
                             val_corrs.append(val_corr)
+                            all_corrs.append(all_corr)
+                            logger.info(f"[{manual_index}]: average corr: {val_corr} from {len(all_corr)} electrodes. all: {all_corr.shape}")
+
                             #print('======================')
                             # print(f'learning rate: {learning_rate}')
                             # print(f'smooth weight: {smooth_weight}')
@@ -189,8 +228,8 @@ def obtain_parameters(
                             # print(f'weight decay: {weight_decay}')
                             # print(f'Validation corr: {val_corr:.3f}')
                             pbar.set_description(
-                                f"layer={layer}, lr={learning_rate}, "
-                                f"smooth={smooth_weight}, sparse={sparse_weight}, wd={weight_decay}"
+                                # f"layer={layer}, lr={learning_rate}, "
+                                # f"smooth={smooth_weight}, sparse={sparse_weight}, wd={weight_decay}"
                             )
                             pbar.update(1)
                             #print('======')
@@ -199,9 +238,15 @@ def obtain_parameters(
                 print("debug mode: break after one backbone")
                 break
 
-        pbar.close()
+            # save results per layers
+            per_layer_grid_filename = grid_filename.replace(".pkl", f"_{layer}.pkl")
+            logger.info(f"Saving intermediate grid search results for layer {layer} to {per_layer_grid_filename}")
+            output = {'val_corrs':np.array(val_corrs), 'params':params, 'all_corrs':all_corrs}
+            f = open(per_layer_grid_filename,"wb")
+            pickle.dump(output,f) #save best hyperparameters as pkl files
+            f.close()
 
-        #task: save all val_corrs and params for each layers
+        pbar.close()
         
         # extract winning params
         val_corrs = np.array(val_corrs)
@@ -211,6 +256,9 @@ def obtain_parameters(
         sparse_weight = params[np.where(val_corrs==val_corrs.max())[0][0].astype('int')][3]
         weight_decay = params[np.where(val_corrs==val_corrs.max())[0][0].astype('int')][4]
 
+        if fixed_layer is not None:
+            best_layer = fixed_layer
+
         # print winning params
         print('======================')
         print('Best backbone is: ' + layer)
@@ -219,8 +267,8 @@ def obtain_parameters(
         print('Best sparse weight is: ' + str(sparse_weight))
         print('Best weight decay is: ' + str(weight_decay))
         
-        # save params
-        output = {'val_corrs':val_corrs, 'params':params}
+        # save params for all patterns
+        output = {'val_corrs':val_corrs, 'params':params, 'all_corrs':all_corrs}
         f = open(grid_filename,"wb")
         pickle.dump(output,f) #save best hyperparameters as pkl files
         f.close()
@@ -230,15 +278,11 @@ def obtain_parameters(
 
         import optuna
         from sklearn.model_selection import KFold
+
         
         params = []
         val_corrs = []
-
-        # ---- make folds once (fixed) for reproducibility ----
-        if use_CV:
-            k=5
-            kf = KFold(n_splits=k, shuffle=True, random_state=seed)
-            folds = list(kf.split(np.arange(train_data.shape[0])))
+        all_corrs = []
         
         def objective(trial): #function for Oputuna
             # 1. Sample hyperparameters
@@ -249,179 +293,98 @@ def obtain_parameters(
             else:
                 layer = trial.suggest_categorical("layer", layers) #else, search about layers in Oputuna searching
             
-            learning_rate = trial.suggest_float("learning_rate", 1e-5, 1e-2, log=True)
-            smooth_weight = trial.suggest_float("smooth_weight", 1e-6, 1e-2, log=True)
-            sparse_weight = trial.suggest_float("sparse_weight", 1e-6, 1e-2, log=True)
-            weight_decay  = trial.suggest_float("weight_decay", 1e-6, 1e-3, log=True)
+            learning_rate = trial.suggest_float("learning_rate", 1e-6, 1e-2, log=True)
+            smooth_weight = trial.suggest_float("smooth_weight", 1e-6, 2e-1, log=True)
+            sparse_weight = 1e-8
+            weight_decay  = trial.suggest_float("weight_decay", 1e-7, 1e-1, log=True)
 
-            fold_scores = []
+            # --- reproducibility ---
+            set_seed(seed)
 
-            # 2) K-fold CV
-            if use_CV:
-                for fold_id, (tr_idx, va_idx) in enumerate(folds):
-                    set_seed(seed + fold_id) # reproducibility (same init per fold)
-                    print(f"--- Fold {fold_id+1}/{k} ---")
+            # --- model ---
+            pretrained_model = inceptionv1(pretrained=True).to(device)
+            net = Model(pretrained_model, layer, n_neurons, device)
+            net.initialize()
+            net = net.to(device)
+            if device.type == "cuda" and torch.cuda.device_count() > 1:
+                net = torch.nn.DataParallel(net).to(device)
 
-                    # --- model ---
-                    pretrained_model = inceptionv1(pretrained=True).to(device)
-                    net = Model(pretrained_model, layer, n_neurons, device)
-                    net.initialize()
-                    net = net.to(device)
-                    if device.type == "cuda" and torch.cuda.device_count() > 1:
-                        net = torch.nn.DataParallel(net).to(device)
+            model_core = net.module if hasattr(net, "module") else net
 
-                    model_core = net.module if hasattr(net, "module") else net
+            # --- loss / optimizer / scheduler ---
+            criterion = torch.nn.MSELoss(reduction="mean")
+            optimizer = torch.optim.Adam(
+                [model_core.w_s, model_core.w_f],
+                lr=learning_rate,
+                weight_decay=weight_decay
+            )
+            scheduler = torch.optim.lr_scheduler.StepLR(
+                optimizer,
+                step_size=lr_decay_step,
+                gamma=lr_decay_gamma
+            )
 
-                    # --- loss / optimizer / scheduler ---
-                    criterion = torch.nn.MSELoss(reduction="mean")
-                    optimizer = torch.optim.Adam(
-                        [model_core.w_s, model_core.w_f],
-                        lr=learning_rate,
-                        weight_decay=weight_decay
-                    )
-                    scheduler = torch.optim.lr_scheduler.StepLR(
-                        optimizer,
-                        step_size=lr_decay_step,
-                        gamma=lr_decay_gamma
-                    )
+            #fix validation data just in case
+            batch_idx = np.random.choice(
+                    np.arange(train_data.shape[0]),
+                    size=batch_size,
+                    replace=False
+                ).astype(int)
+            val_neural_batch = torch.tensor(train_data[batch_idx, :]).to(device)
+            val_img_batch = img_data[batch_idx, :].to(device)
 
-                    # --- fold data indices ---
-                    tr_idx = tr_idx.astype(int)
-                    va_idx = va_idx.astype(int)
+            # --- training loop (same structure as grid search) ---
+            for epoch in range(grid_epochs):
 
-                    # --- training loop ---
-                    for epoch in range(grid_epochs):
-                        if device.type == "cuda":
-                            torch.cuda.empty_cache()
-                        elif device.type == "mps":
-                            torch.mps.empty_cache()
+                if device.type == "cuda":
+                    torch.cuda.empty_cache()
+                elif device.type == "mps":
+                    torch.mps.empty_cache()
 
-                        # sample a minibatch ONLY from fold-train set
-                        bsz = min(batch_size, tr_idx.shape[0])
-                        batch_ids = np.random.choice(tr_idx, size=bsz, replace=False).astype(int)
-
-                        neural_batch = torch.tensor(train_data[batch_ids, :], device=device)
-                        img_batch = img_data[batch_ids, :].to(device)
-
-                        optimizer.zero_grad()
-                        outputs = net(img_batch).squeeze()
-
-                        loss = (
-                            criterion(outputs, neural_batch.float())
-                            + smoothing_laplacian_loss(model_core.w_s, device=device, weight=smooth_weight)
-                            + sparse_weight * torch.norm(model_core.w_f, 1)
-                        )
-                        loss.backward()
-                        optimizer.step()
-                        scheduler.step()
-
-                    # --- validation metric on fold-val set ---
-                    with torch.no_grad():
-                        neural_val = torch.tensor(train_data[va_idx, :], device=device)
-                        img_val = img_data[va_idx, :].to(device)
-
-                        # val_outputs = net(img_val).squeeze() -> crush!!!
-                        eval_batch_size=16
-                        val_outputs = predict_in_chunks(net, img_val, chunk_size=eval_batch_size)
-
-                        fold_val_corr = median_corr(val_outputs, neural_val)
-                        fold_scores.append(fold_val_corr)
-
-                # 3) summarize results from ran folds
-                val_corr = float(np.mean(fold_scores)) #calculate mean of folds' scores
-
-                # store trial results
-                params.append([layer, learning_rate, smooth_weight, sparse_weight, weight_decay])
-                val_corrs.append(val_corr)
-
-                return val_corr
-            else: #normal Oputuna
-                # --- reproducibility ---
-                set_seed(seed)
-
-                # --- model ---
-                pretrained_model = inceptionv1(pretrained=True).to(device)
-                net = Model(pretrained_model, layer, n_neurons, device)
-                net.initialize()
-                net = net.to(device)
-                if device.type == "cuda" and torch.cuda.device_count() > 1:
-                    net = torch.nn.DataParallel(net).to(device)
-
-                model_core = net.module if hasattr(net, "module") else net
-
-                # --- loss / optimizer / scheduler ---
-                criterion = torch.nn.MSELoss(reduction="mean")
-                optimizer = torch.optim.Adam(
-                    [model_core.w_s, model_core.w_f],
-                    lr=learning_rate,
-                    weight_decay=weight_decay
-                )
-                scheduler = torch.optim.lr_scheduler.StepLR(
-                    optimizer,
-                    step_size=lr_decay_step,
-                    gamma=lr_decay_gamma
-                )
-
-                #fix validation data just in case
                 batch_idx = np.random.choice(
-                        np.arange(train_data.shape[0]),
-                        size=batch_size,
-                        replace=False
-                    ).astype(int)
-                val_neural_batch = torch.tensor(train_data[batch_idx, :]).to(device)
-                val_img_batch = img_data[batch_idx, :].to(device)
+                    np.arange(train_data.shape[0]),
+                    size=batch_size,
+                    replace=False
+                ).astype(int)
 
-                # --- training loop (same structure as grid search) ---
-                for epoch in range(grid_epochs):
+                neural_batch = torch.tensor(train_data[batch_idx, :]).to(device)
+                img_batch = img_data[batch_idx, :].to(device)
 
-                    if device.type == "cuda":
-                        torch.cuda.empty_cache()
-                    elif device.type == "mps":
-                        torch.mps.empty_cache()
+                optimizer.zero_grad()
+                outputs = net(img_batch).squeeze()
 
-                    batch_idx = np.random.choice(
-                        np.arange(train_data.shape[0]),
-                        size=batch_size,
-                        replace=False
-                    ).astype(int)
+                loss = (
+                    criterion(outputs, neural_batch.float())
+                    + smoothing_laplacian_loss(model_core.w_s, device=device, weight=smooth_weight)
+                    + sparse_weight * torch.norm(model_core.w_f, 1)
+                )
+                loss.backward()
+                optimizer.step()
+                scheduler.step()
 
-                    neural_batch = torch.tensor(train_data[batch_idx, :]).to(device)
-                    img_batch = img_data[batch_idx, :].to(device)
+            # --- validation metric (use same "median corr" idea) ---
+            with torch.no_grad():
+                val_outputs = net(val_img_batch).squeeze() #assess curent model based on latest image batch data
 
-                    optimizer.zero_grad()
-                    outputs = net(img_batch).squeeze()
-
-                    loss = (
-                        criterion(outputs, neural_batch.float())
-                        + smoothing_laplacian_loss(model_core.w_s, device=device, weight=smooth_weight)
-                        + sparse_weight * torch.norm(model_core.w_f, 1)
+                corrs = []
+                for n in range(val_outputs.shape[1]):
+                    corrs.append(
+                        np.corrcoef(
+                            val_outputs[:, n].cpu().detach().numpy(),
+                            val_neural_batch[:, n].cpu().detach().numpy().squeeze()
+                        )[1, 0]
                     )
-                    loss.backward()
-                    optimizer.step()
-                    scheduler.step()
+                val_corr = float(np.median(corrs))
 
-                # --- validation metric (use same "median corr" idea) ---
-                with torch.no_grad():
-                    val_outputs = net(val_img_batch).squeeze() #assess curent model based on latest image batch data
+            # --- store trial results in the same format as grid search ---
+            params.append([layer, learning_rate, smooth_weight, sparse_weight, weight_decay])
+            val_corrs.append(val_corr)
+            all_corrs.append(np.array(corrs))
 
-                    corrs = []
-                    for n in range(val_outputs.shape[1]):
-                        corrs.append(
-                            np.corrcoef(
-                                val_outputs[:, n].cpu().detach().numpy(),
-                                val_neural_batch[:, n].cpu().detach().numpy().squeeze()
-                            )[1, 0]
-                        )
-                    val_corr = float(np.median(corrs))
-
-                # --- store trial results in the same format as grid search ---
-                params.append([layer, learning_rate, smooth_weight, sparse_weight, weight_decay])
-                val_corrs.append(val_corr)
-
-                return val_corr
+            return val_corr
             
         study = optuna.create_study(direction="maximize")
-        study.optimize(objective, n_trials=300)
+        study.optimize(objective, n_trials=150)
 
         print("Best parameters:", study.best_params)
         print("Best validation corr:", study.best_value)
@@ -434,35 +397,95 @@ def obtain_parameters(
 
         learning_rate = best.params["learning_rate"]
         smooth_weight = best.params["smooth_weight"]
-        sparse_weight = best.params["sparse_weight"]
+        # sparse_weight = best.params["sparse_weight"]
+        sparse_weight = 1e-8
         weight_decay = best.params["weight_decay"]
 
         # Convert to numpy arrays (to match your grid_search branch behavior)
         val_corrs = np.array(val_corrs)
+        all_corrs = np.array(all_corrs)
+
+        # save results per layers (same style as grid search)
+        unique_layers = np.unique(np.asarray(params)[:, 0]) if len(params) > 0 else []
+        for layer_name in unique_layers:
+            layer_indices = [i for i, p in enumerate(params) if p[0] == layer_name]
+            output_layer = {
+                'val_corrs': val_corrs[layer_indices],
+                'params': [params[i] for i in layer_indices],
+                'all_corrs': all_corrs[layer_indices],
+            }
+            per_layer_grid_filename = grid_filename.replace(".pkl", f"_{layer_name}.pkl")
+            logger.info(f"Saving intermediate Optuna results for layer {layer_name} to {per_layer_grid_filename}")
+            with open(per_layer_grid_filename, "wb") as f:
+                pickle.dump(output_layer, f)
 
         # save params
-        output = {'val_corrs':val_corrs, 'params':params}
+        output = {'val_corrs':val_corrs, 'params':params, 'all_corrs':all_corrs}
         f = open(grid_filename,"wb")
+        print("Saving Optuna search results to ", grid_filename)
         pickle.dump(output,f) #save best hyperparameters as pkl files
         f.close()
         
-    else:   
+    else: #load parameters best parameters from given parameter files
+
+        #load whole parameter
         print('===========Parameters are loaded===========')
         f = open(grid_filename,"rb") #load pre-found grid
         cc = pickle.load(f)
         val_corrs = cc['val_corrs']
         params = cc['params']
+        all_corrs = np.asarray(cc['all_corrs']) #should be [num of electrodes, num of patterns], based on one ROI
+
+        # Filter all_corrs by fixed_layer if applicable
+        if fixed_layer is not None and fixed_layer != "ALL":
+            logger.info(f"Filtering loaded correlations for fixed layer: {fixed_layer}. shape before: {all_corrs.shape}, {val_corrs.shape}, {len(params)}")
+            #conv2d1. shape before: (528, 320)-(num of patterns, num of electrodes), (528,), 528 = (num of patterns, currently 2 param patterns and 11 layers, num of good electrodes)
+            
+            all_layers = np.asarray(params)[:, 0]
+            fixed_layer_indices = np.where(all_layers == fixed_layer)[0] #here do not care electrode
+            all_corrs = all_corrs[fixed_layer_indices] #-> this process extract only paraters using specified layer
+            val_corrs = val_corrs[fixed_layer_indices]
+            params = [params[i] for i in fixed_layer_indices]
+
+            logger.info(f"after slicing: {all_corrs.shape}, {val_corrs.shape}, {len(params)}")
+            #(48, 320), (48,), 48, here, still preserve all electrodes
+
+        if train_array_id is not None:
+            logger.info(f"Selecting best parameters for array {train_array_id} from loaded grid search results - {val_corrs.shape, all_corrs.shape}") #(2,), (2, 157)
+
+            #1 extract corrs for the given array. note that train_array_id is local ID within given ROI
+            if all_corrs.shape[1] == 64:
+                per_array_corrs = all_corrs[:, 64*train_array_id:64*(train_array_id+1)] #-> #(48, 64)
+            else:
+                per_array_corrs = all_corrs
+            
+            logger.info(f"per_array_corrs: {per_array_corrs.shape}")
+            
+            #2. if channel mask is given, consider only good electrodes to decide the best parameters
+            if channel_mask is not None:
+                per_array_corrs = per_array_corrs[:, channel_mask]
+
+            #3. take an average across good electrodes
+            logger.info(f"per_array_corrs: {per_array_corrs.shape}")
+            val_corrs = np.average(per_array_corrs, axis=1) #-> #(48, 1)
+            logger.info(f"per_array_corrs shape after channel mask: {per_array_corrs.shape, val_corrs.shape}") #((48, 44), (48,))
+            best_param_idx = np.nanargmax(val_corrs)  # index of best validation corr for the given array
+            best_params = params[best_param_idx]
+
+            logger.info(f"Best parameters for array {train_array_id}: {best_params}")
+        else: #load parameters based on all arrays (same as original code)
+            logger.info("Selecting best parameters based on all arrays.")
+            best_idx = int(np.nanargmax(val_corrs))  # index of best validation corr (ignores NaNs)
+            best_corr = float(val_corrs[best_idx])
+            best_params = params[best_idx]
+
+            logger.info(f"Best validation corr across all arrays: {best_corr}")
 
         # original code
         # all_layers =  np.asarray(params)[:,0] #all layers saved in pkl
         # val_corrs = np.array(val_corrs)
         # max_layer = (np.max(val_corrs[all_layers == layer])) #given layers by args will be used here
         # good_params = params[np.where(val_corrs==max_layer)[0][0].astype('int')] #select the best layer in the given layers
-        
-        # get the index of max val_corrs and retrieve corresponding params
-        best_idx = int(np.nanargmax(val_corrs))  # index of best validation corr (ignores NaNs)
-        best_corr = float(val_corrs[best_idx])
-        best_params = params[best_idx]
 
         # saved as [layer, learning_rate, smooth_weight, sparse_weight, weight_decay]
         best_layer = best_params[0]
@@ -470,10 +493,6 @@ def obtain_parameters(
         smooth_weight = best_params[2]
         sparse_weight = best_params[3]
         weight_decay = best_params[4]
-
-        print("best_corr:", best_corr)
-        print("best_layer:", best_layer)
-        print("best_params:", best_params)
 
     return (
         learning_rate,

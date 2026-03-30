@@ -8,7 +8,6 @@ from .helper import makeGaussian, FeatureExtractor, fix_parameters, load_sta
 
 def resolve_device(device):
     if device is None:
-        # 何も指定されない場合は、cuda -> mps -> cpu の優先順
         if torch.cuda.is_available():
             return torch.device("cuda")
         if hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
@@ -23,6 +22,7 @@ def resolve_device(device):
         if not (hasattr(torch.backends, "mps") and torch.backends.mps.is_available()):
             return torch.device("cpu")
     return d
+
 class Model(nn.Module):
     """
     Model of neural responses

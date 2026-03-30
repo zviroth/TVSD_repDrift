@@ -89,8 +89,6 @@ def plot_val_arrays(
     # --- draw each array tile ---
     n_arrays = len(arrays_order)
     expected = 64 * n_arrays
-    if vals.size < expected:
-        raise ValueError(f"vals length too short after adjustment: got {vals.size}, need {expected}")
 
     # for i in np.arange(1, n_arrays + 1):  # MATLAB i = 1..n
     for i, idx in enumerate(arrays_order, start=1):

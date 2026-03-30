@@ -56,10 +56,15 @@ learning_rates = [1e-6,1e-5,1e-4]
 smooth_weights = [1e-6,1e-5,1e-4,1e-3]
 weight_decays = [1e-7,1e-6,1e-5,1e-4]
 
+#all GridSearch params pattern
+# learning_rates = [1e-6,1e-5,1e-4,1e-3,1e-2]
+# smooth_weights = [1e-6,1e-5,1e-4,1e-3,1e-2,0.1,0.2]
+# weight_decays = [1e-7,1e-6,1e-5,1e-4,1e-3,1e-2,1e-1]
+
 
 # paths + filenames
-data_filename = gen_path + monkey_name + '/data_THINGS_array_'+ roi_name +'_v1.pkl' #generated from extract_data.py
-grid_filename = gen_path + monkey_name +  '/snapshots/grid_search_array_'+ roi_name +'.pkl' #generated from Gridsearch
+data_filename = gen_path + monkey_name + '/data_THINGS_array_'+ roi_name +'_v1.pkl'
+grid_filename = gen_path + monkey_name +  '/snapshots/grid_search_array_'+ roi_name +'.pkl'
 snapshot_path = gen_path + monkey_name + '/snapshots/array'+ roi_name +'_neural_model.pt'
 current_datetime = time.strftime("%Y-%m-%d_%H_%M_%S", time.gmtime())
 loss_plot_path = f'./training_data/training_loss_classifier_{current_datetime}.png'
@@ -163,7 +168,6 @@ if grid_search:
                                                                                     torch.device("cuda:0" if GPU else "cpu"), 
                                                                                     weight=smooth_weight) \
                                                                             + sparse_weight * torch.norm(net.module.w_f,1)
-                            #Loss calculation: MSE + Laplacian + L1 (+ L2)
 
                             loss.backward()
                             optimizer.step()
@@ -224,12 +228,12 @@ if grid_search:
     # save params
     output = {'val_corrs':val_corrs, 'params':params}
     f = open(grid_filename,"wb")
-    pickle.dump(output,f) #save best hyperparameters as pkl files
+    pickle.dump(output,f)
     f.close()
 else:   
     print('======================')
     print('Backbone: ' + layer)
-    f = open(grid_filename,"rb") #load pre-found grid
+    f = open(grid_filename,"rb")
     cc = pickle.load(f)
     val_corrs = cc['val_corrs']
     params = cc['params']
@@ -242,8 +246,6 @@ else:
     sparse_weight = good_params[3]
     weight_decay = good_params[4]
     train_single_layer = True
-
-    
     
 ######
 # Final training!!
@@ -255,7 +257,7 @@ if train_single_layer:
 
     # model, wrapped in DataParallel and moved to GPU
     set_seed(seed)
-    pretrained_model = inceptionv1(pretrained=True) #load pretrained model
+    pretrained_model = inceptionv1(pretrained=True)
     if GPU:
         net = Model(pretrained_model,layer,n_neurons,torch.device("cuda:0" if GPU else "cpu"))
         if load_snapshot:
@@ -344,8 +346,8 @@ if train_single_layer:
         # output & test
         if epoch % save_epochs == save_epochs - 1:
 
-            val_outputs = net(val_img_data).squeeze() #img feature
-            val_loss = criterion(val_outputs, val_neural_data) 
+            val_outputs = net(val_img_data).squeeze()
+            val_loss = criterion(val_outputs, val_neural_data)
             corrs = []
             for n in range(val_outputs.shape[1]):
                 corrs.append(np.corrcoef(val_outputs[:,n].cpu().detach().numpy(),val_data[:,n])[1,0])
