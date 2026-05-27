@@ -7,16 +7,17 @@
 
 # DATE=$(date +"%b_${DAY}${SUFFIX}_%H%M")
 
-MONKEY='F'
+MONKEY='N'
 ROIS=('IT')
 DEVICE='cuda'
 
 # BASE="/content/drive/MyDrive/Yu_folder" #/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/MUA_analysis
-BASE="/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis" #for local environment
+BASE="/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis" #for local environment
 RESULT_PATH="${BASE}/Data" #Jan_11th_2311_N_all: monkeyN, Jan_2nd_1241_F_all: monkeyF
+Date="Apr_15th_0936"
 
 for ROI in "${ROIS[@]}"; do
-  for array_ID in "array0"; do
+  for array_ID in "array0"; do # 
 
     #for summary folder
     # MODEL_PATH="${BASE}/Data/Model_results/${MONKEY}"
@@ -26,8 +27,8 @@ for ROI in "${ROIS[@]}"; do
     # MODEL_PATH="/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/Data/Result_from_colab/model_outputs/original_decay/${array_ID}"
     # PARAMETER_path="/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/Data/Result_from_colab/grid_results"
 
-    MODEL_PATH="/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/Data/Mar_28th_2347/training/model_outputs" #need to add checkpoints name in the program
-    PARAMETER_path="/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/Data/Mar_28th_2347/training/grid_results"
+    MODEL_PATH="${BASE}/Data/${Date}/training/model_outputs" #need to add checkpoints name in the program
+    PARAMETER_path="${BASE}/Data/${Date}/training/grid_results"
     
     #create saving directory
     RF_SAVE_PATH="${BASE}/Data/RF_estimation/${MONKEY}/Result_from_colab/per-array-Optuna/${array_ID}"

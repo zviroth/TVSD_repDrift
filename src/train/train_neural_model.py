@@ -53,7 +53,7 @@ def define_layer(args, example_img, device):
         layers=layer_dict[args.layer_block]
 
         #check layers' compatibility
-        from check_layers import filter_4d_layers
+        from utils.check_layers import filter_4d_layers
         model = inceptionv1(pretrained=True)
         layers_4d, rejected = filter_4d_layers(model, layers, example_img, device=device)
         layers = layers_4d
@@ -63,7 +63,7 @@ def define_layer(args, example_img, device):
         
     #Option2: Using manually defined layer list
     elif args.fixed_layer == "ALL": #to use pre-defined layers list
-        layers = ['mixed5a', 'mixed5b']
+        layers = ['conv2d1', 'conv2d2', 'mixed3a', 'mixed3b', 'mixed4a', 'mixed4b', 'mixed4c', 'mixed4d', 'mixed4e', 'mixed5a', 'mixed5b']
         #'conv2d1', 'conv2d2', 'mixed3a', 'mixed3b', 'mixed4a', 'mixed4b', 'mixed4c', 'mixed4d', 'mixed4e', 'mixed5a', 'mixed5b'
     #Option3: Using fixed layer -> layers will not be used, so set as None for later conditions
     else:
@@ -163,6 +163,8 @@ parser.add_argument("--reliab_threshold", type=float, default=None)
 parser.add_argument("--train_per_array", action="store_true")
 parser.add_argument("--train_on_good_neurons", action="store_true")
 parser.add_argument("--manual_parameter_json", type=str)
+parser.add_argument("--optuna_storage", type=str, required=False, default=None,
+                    help="Optuna storage URI or local .db path for resuming studies")
 
 args = parser.parse_args()
 
@@ -195,8 +197,8 @@ print(f"Using device: {device}")
 
 
 # load data
-# base_path = "/content/drive/MyDrive/Yu_folder"
-base_path = "/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis"
+base_path = "/content/drive/MyDrive/Yu_folder"
+# base_path = "/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis"
 #To prevent out of memory, training will be done on each ROI
 train_data, train_img, n_neurons, channel_mask = load_data(args.data_path, device, args.monkey_ID, args.ROI, args.reliab_threshold, base_path=base_path)
 
@@ -211,26 +213,25 @@ train_data = train_data[40:]
 if args.train_per_array:
     num_ch_array = 64
     num_of_arrays = train_data.shape[1] // 64
-    num_of_arrays = 1 #for one array
     logger.info(f"Training per array mode is enabled. Each array has {num_ch_array} channels, total {num_of_arrays} arrays")
     
-    for array_idx in range(num_of_arrays): #run based on local array ID
+    for array_idx in range(3,num_of_arrays): #run based on local array ID
         #1. define data for current electrode array
-        print(f"[Debug]: {array_idx}, original train data shape: {train_data.shape}, val_data shape: {val_data.shape}, {channel_mask.shape}")
+        logger.info(f"[Debug]: {array_idx}, original train data shape: {train_data.shape}, val_data shape: {val_data.shape}, {channel_mask.shape}")
         train_data_array = train_data[:, num_ch_array*array_idx : num_ch_array*(array_idx+1)]
         val_data_array = val_data[:, num_ch_array*array_idx : num_ch_array*(array_idx+1)]
         channel_mask_array = channel_mask[num_ch_array*array_idx : num_ch_array*(array_idx+1)] #for one array, id is local within the ROI
-        print(f"[Debug]: after ROI slicing train data shape: {train_data_array.shape}, val_data shape: {val_data.shape}, {channel_mask_array.shape}")
+        logger.info(f"[Debug]: after ROI slicing train data shape: {train_data_array.shape}, val_data shape: {val_data.shape}, {channel_mask_array.shape}")
         
         #[Optional] use good neurons only for training
         if args.train_on_good_neurons:
-            print("Using good neurons only for training in each array.")
+            logger.info("Using good neurons only for training in each array.")
             train_data_array = train_data_array[:, channel_mask_array]
             val_data_array = val_data_array[:, channel_mask_array]
             n_neurons = train_data_array.shape[1]
         
-        print(f"{n_neurons} neurons: Run training for array {num_ch_array*array_idx} to {num_ch_array*(array_idx+1)}, data shape is {train_data_array.shape}, val_data_array: {val_data_array.shape}")
-        print("number of good neurons: ", np.sum(channel_mask), np.sum(channel_mask_array))
+        logger.info(f"{n_neurons} neurons: Run training for array {num_ch_array*array_idx} to {num_ch_array*(array_idx+1)}, data shape is {train_data_array.shape}, val_data_array: {val_data_array.shape}")
+        logger.info(f"number of good neurons: {np.sum(channel_mask)}, {np.sum(channel_mask_array)}")
 
         debug = False
         if debug:
@@ -282,6 +283,7 @@ if args.train_per_array:
                 train_array_id = array_idx,
                 # channel_mask=channel_mask_array, #to mask all_corrs
                 manual_parameter_json=args.manual_parameter_json,
+                optuna_storage=args.optuna_storage,
         )
 
         print("selected parameters for training: ", [learning_rate, smooth_weight, sparse_weight, weight_decay,layer])
@@ -360,6 +362,7 @@ else: #train model per ROI
                 debug=args.debug,
                 fixed_layer=args.fixed_layer,
                 train_array_id = None,
+                optuna_storage=args.optuna_storage,
 
         )
 

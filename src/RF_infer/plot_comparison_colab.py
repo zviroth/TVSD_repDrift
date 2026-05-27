@@ -98,7 +98,7 @@ def build_best_layer_map_for_roi(rf_dir: str, monkey: str, roi: str):
     patt = os.path.join(rf_dir, "**", f"RF_centers_{monkey}_{roi}_*.pkl")
     pkl_paths = sorted(glob.glob(patt, recursive=True))
 
-    print(f"found all  pkl: {len(pkl_paths)}")
+    print(f"found all  pkl [{roi}]: {len(pkl_paths)}")
 
     if len(pkl_paths) == 0:
         # try flat directory just in case
@@ -106,7 +106,8 @@ def build_best_layer_map_for_roi(rf_dir: str, monkey: str, roi: str):
         pkl_paths = sorted(glob.glob(patt))
 
     if len(pkl_paths) == 0:
-        raise FileNotFoundError(f"No pkl found for ROI={roi}: {patt}")
+        # raise FileNotFoundError(f"No pkl found for ROI={roi}: {patt}")
+        return None
 
     # Group by array name so we correctly stack electrodes belonging to the same array
     array_to_paths = defaultdict(list)
@@ -237,18 +238,29 @@ def build_best_layer_map_for_roi(rf_dir: str, monkey: str, roi: str):
         "skipped": skipped,
     }
 
-def plot_cv_corrs_per_layer_paper_style(rf_dir_base: str):
+def plot_cv_corrs_per_layer_paper_style(
+    base_rf_root: str,
+    monkeys=("F", "N"),
+    rois=("V1", "V4", "IT"),
+    show: bool = True,
+):
     """
     Recreates the 2x3 paper figure showing CV-correlation per CNN layer level.
     Rows: Monkey N, Monkey F. Cols: V1, V4, IT.
     """
-    MONKEYS = ["N", "F"]
-    ROIS = ["V1", "V4", "IT"]
+    MONKEYS = list(monkeys)
+    ROIS = list(rois)
     
     # Paper colors for V1, V4, IT
     roi_colors = {"V1": "#eb4d65", "V4": "#6b9bed", "IT": "#5ec66c"}
     
-    fig, axes = plt.subplots(2, 3, figsize=(10, 6), sharex=True, sharey=True)
+    fig, axes = plt.subplots(len(MONKEYS), len(ROIS), figsize=(10, 6), sharex=True, sharey=True)
+    if len(MONKEYS) == 1 and len(ROIS) == 1:
+        axes = np.array([[axes]])
+    elif len(MONKEYS) == 1:
+        axes = np.array([axes])
+    elif len(ROIS) == 1:
+        axes = axes[:, np.newaxis]
     
     for m_idx, monkey in enumerate(MONKEYS):
         for r_idx, roi in enumerate(ROIS):
@@ -257,6 +269,7 @@ def plot_cv_corrs_per_layer_paper_style(rf_dir_base: str):
             
             # --- 1. Gather all correlations per layer ---
             # Search both recursively and flatly, matching your original logic
+            rf_dir_base = os.path.join(base_rf_root, monkey, "Result_from_colab", "per-array-Optuna")
             patt = os.path.join(rf_dir_base, "**", f"RF_centers_{monkey}_{roi}_*.pkl")
             pkl_paths = sorted(glob.glob(patt, recursive=True))
             if len(pkl_paths) == 0:
@@ -335,10 +348,136 @@ def plot_cv_corrs_per_layer_paper_style(rf_dir_base: str):
 
     plt.tight_layout()
     plt.subplots_adjust(wspace=0.3, hspace=0.3)
-    plt.show()
+    if show:
+        plt.show()
 
 
 import matplotlib.gridspec as gridspec
+
+def build_best_layer_cache(base_rf_root: str, monkeys=("F", "N"), rois=("V1", "V4", "IT")):
+    """
+    Build best-layer maps once and reuse across summary/plots.
+    Returns dict[(monkey, roi)] = map-dict or None (if missing/error).
+    """
+    cache = {}
+    for monkey in monkeys:
+        rf_dir = os.path.join(base_rf_root, monkey, "Result_from_colab", "per-array-Optuna")
+        for roi in rois:
+            try:
+                cache[(monkey, roi)] = build_best_layer_map_for_roi(rf_dir, monkey, roi)
+            except Exception as e:
+                print(f"[WARN] skip {monkey}-{roi}: {e}")
+                cache[(monkey, roi)] = None
+    return cache
+
+def print_final_corr_summary_from_cache(cache, monkeys=("F", "N"), rois=("V1", "V4", "IT"), only_good=True):
+    print("\n" + "=" * 78)
+    print(f"{'Monkey':<8}{'ROI':<8}{'N':>6}{'MeanCorr':>14}{'Median':>12}{'Std':>10}")
+    print("-" * 78)
+    for monkey in monkeys:
+        for roi in rois:
+            d = cache.get((monkey, roi), None)
+            if d is None:
+                n, mean_v, med_v, std_v = 0, np.nan, np.nan, np.nan
+            else:
+                corrs = np.asarray(d["best_corr"], dtype=float)
+                if only_good:
+                    corrs = corrs[corrs > 0.0]
+                if corrs.size == 0:
+                    n, mean_v, med_v, std_v = 0, np.nan, np.nan, np.nan
+                else:
+                    n = int(corrs.size)
+                    mean_v = float(np.nanmean(corrs))
+                    med_v = float(np.nanmedian(corrs))
+                    std_v = float(np.nanstd(corrs))
+            print(f"{monkey:<8}{roi:<8}{n:>6}{mean_v:>14.6f}{med_v:>12.6f}{std_v:>10.6f}")
+    print("=" * 78 + "\n")
+
+
+def plot_rf_map_all_conditions(
+    base_rf_root: str,
+    monkeys=("F", "N"),
+    rois=("V1", "V4", "IT"),
+    only_good=True,
+    best_layer_cache=None,
+    show=True,
+):
+    """
+    Plot all monkey x ROI RF maps in a single figure window.
+    Rows: monkeys, Cols: ROIs.
+    Color encodes prediction/GT correlation.
+    """
+    fig, axes = plt.subplots(
+        len(monkeys),
+        len(rois),
+        figsize=(4.6 * len(rois), 4.2 * len(monkeys)),
+        sharex=True,
+        sharey=True,
+    )
+
+    if len(monkeys) == 1 and len(rois) == 1:
+        axes = np.array([[axes]])
+    elif len(monkeys) == 1:
+        axes = np.array([axes])
+    elif len(rois) == 1:
+        axes = axes[:, np.newaxis]
+
+    qnorm = mcolors.Normalize(vmin=0.0, vmax=1.0, clip=True)
+
+    def _decorate_axis(ax):
+        ax.set_aspect("equal", adjustable="box")
+        ax.set_xlim(-8, 8)
+        ax.set_ylim(-8, 8)
+        ticks = np.arange(-8, 9, 2)
+        ax.set_xticks(ticks)
+        ax.set_yticks(ticks)
+        ax.axhline(0, color="0.7", linewidth=0.8, zorder=0)
+        ax.axvline(0, color="0.7", linewidth=0.8, zorder=0)
+        for r in np.arange(2, 8 + 0.1, 2):
+            ax.add_patch(Circle((0, 0), r, fill=False, edgecolor="0.7", linewidth=0.8, zorder=0))
+
+    for i, monkey in enumerate(monkeys):
+        for j, roi in enumerate(rois):
+            ax = axes[i, j]
+            _decorate_axis(ax)
+
+            if best_layer_cache is None:
+                rf_dir = os.path.join(base_rf_root, monkey, "Result_from_colab", "per-array-Optuna")
+                d = build_best_layer_map_for_roi(rf_dir, monkey, roi)
+            else:
+                d = best_layer_cache.get((monkey, roi), None)
+            if d is None:
+                ax.text(0.5, 0.5, "No Data", ha="center", va="center", transform=ax.transAxes, color="gray")
+                continue
+            mask = (d["best_corr"] > 0.0) if only_good else np.ones_like(d["best_corr"], dtype=bool)
+
+            x = d["xdeg"][mask]
+            y = d["ydeg"][mask]
+            q = d["best_corr"][mask]
+
+            ax.scatter(
+                x,
+                y,
+                s=12,
+                c=q,
+                cmap=roi_cmap.get(roi, plt.cm.viridis),
+                norm=qnorm,
+                marker=ROI_MARKER.get(roi, "o"),
+                edgecolors="black",
+                linewidths=0.3,
+                alpha=0.9,
+            )
+
+            ax.set_title(f"{monkey}-{roi} (n={len(x)})")
+            if i == len(monkeys) - 1:
+                ax.set_xlabel("x (deg)")
+            if j == 0:
+                ax.set_ylabel("y (deg)")
+
+    fig.suptitle("RF maps for all monkey × ROI conditions", y=0.995)
+    plt.tight_layout()
+    if show:
+        plt.show()
 
 
 def plot_final_rf_map(
@@ -347,6 +486,7 @@ def plot_final_rf_map(
     rois=("V1", "V4", "IT"),
     quality_mode="corrs",  # "corrs"
     only_good=True,
+    show=True,
 ):
     """
     Layout:
@@ -363,7 +503,8 @@ def plot_final_rf_map(
     # ---------- load per ROI ----------
     per_roi = {}
     for roi in rois:
-        per_roi[roi] = build_best_layer_map_for_roi(rf_dir, monkey, roi)
+        result = build_best_layer_map_for_roi(rf_dir, monkey, roi)
+        per_roi[roi] = result if result is not None else None
 
     # ---------- helpers ----------
     def _get_q(d):
@@ -556,20 +697,37 @@ def plot_final_rf_map(
     cbar.set_label("InceptionV1 layer (shallow → deep)")
 
     # plt.tight_layout()
-    plt.show()
+    if show:
+        plt.show()
 
 
 if __name__ == "__main__":
-    for monkey_ID in ["F"]:
-        # crf_dir = f"/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/Data/RF_estimation/F/original_decay/array0"
-        # rf_dir = "/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/Data/RF_estimation/F/Result_from_colab/per-array-HPO/array0"
-        rf_dir = "/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/Data/RF_estimation/F/Result_from_colab/per-array-Optuna"
-        plot_final_rf_map(
-            rf_dir=rf_dir,
-            monkey=monkey_ID,
-            rois=["IT"],
-            quality_mode="corrs",
-            only_good=True,
-        )
-
-        plot_cv_corrs_per_layer_paper_style(rf_dir)
+    BASE_RF_ROOT = "/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/RF_estimation"
+    MONKEYS = ("N", "F")
+    ROIS = ("V1", "V4", "IT")
+    best_layer_cache = build_best_layer_cache(
+        base_rf_root=BASE_RF_ROOT,
+        monkeys=MONKEYS,
+        rois=ROIS,
+    )
+    print_final_corr_summary_from_cache(
+        cache=best_layer_cache,
+        monkeys=MONKEYS,
+        rois=ROIS,
+        only_good=True,
+    )
+    plot_rf_map_all_conditions(
+        base_rf_root=BASE_RF_ROOT,
+        monkeys=MONKEYS,
+        rois=ROIS,
+        only_good=True,
+        best_layer_cache=best_layer_cache,
+        show=False,
+    )
+    plot_cv_corrs_per_layer_paper_style(
+        base_rf_root=BASE_RF_ROOT,
+        monkeys=MONKEYS,
+        rois=ROIS,
+        show=False,
+    )
+    plt.show()

@@ -125,14 +125,14 @@ def compute_val_corrs(data_path,monkey_ID,trained_model, ROI, device=None, thres
     #4. retrieve all mean reliability and meeting electrodes mask passing given threshold
     from train.dataset.check_signal import get_good_neurons
     # base_path = "/content/drive/MyDrive/Yu_folder"
-    base_path = "/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis"
+    base_path = "/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis"
     mean_reliab, channel_mask = get_good_neurons(monkey_ID=monkey_ID, ROI=ROI, reliab_threshold=threshold, data_path=f"{base_path}/TVSD/monkey{monkey_ID}/THINGS_normMUA_{monkey_ID}.mat", toml_path=f"{base_path}/MUA_analysis/src/train/config/config.toml")
     logger.info(f"example data: {mean_reliab[:10]}, channel_mask: {channel_mask.shape}, threshold: {threshold}")
 
     #debug
-    for i in range(0,5):
-        dummy_mask = channel_mask[64*(i):64*(i+1)]
-        logger.info(f"array {i} - {64*(i), 64*(i+1)}: {np.sum(dummy_mask)} neurons in mask")
+    # for i in range(0,5):
+    #     dummy_mask = channel_mask[64*(i):64*(i+1)]
+    #     logger.info(f"array {i} - {64*(i), 64*(i+1)}: {np.sum(dummy_mask)} neurons in mask")
 
     #[Optional] slice the data based on given arrayID
     logger.info(f"[debug: araryID-{array_id}] - mean_reliab, channel_mask: {mean_reliab.shape, channel_mask.shape, val_img_data.shape, val_outputs.shape}")

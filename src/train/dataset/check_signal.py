@@ -8,14 +8,19 @@ from torchvision import datasets, transforms
 import sys
 import toml
 import random
-from .load_mat import load_mat_file
+try:
+    # when imported as package: dataset.check_signal
+    from .load_mat import load_mat_file
+except ImportError:
+    # when executed directly: python dataset/check_signal.py
+    from load_mat import load_mat_file
 
 import matplotlib.pyplot as plt
 import logging
 logger = logging.getLogger(__name__)
 logging.basicConfig(level=logging.INFO)
 
-def get_good_neurons(monkey_ID, ROI=None, reliab_threshold=0.3, data_path=None, toml_path='/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/MUA_analysis/src/train/config/config.toml'):
+def get_good_neurons(monkey_ID, ROI=None, reliab_threshold=0.3, data_path=None, toml_path='/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/MUA_analysis/src/train/config/config.toml'):
 
     # Load all normalized data
     all_data = load_mat_file(data_path)
@@ -40,6 +45,54 @@ def get_good_neurons(monkey_ID, ROI=None, reliab_threshold=0.3, data_path=None, 
     logger.info(f"sum of electrodes above {reliab_threshold}: {np.sum(channel_mask)}")
 
     return mean_reliab, channel_mask
+
+def mean_reliability_by_array(
+    monkey_ID,
+    ROI="IT",
+    data_path=None,
+    toml_path="/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/MUA_analysis/src/train/config/config.toml",
+    array_size=64,
+    reliab_threshold=0.3,
+):
+    """
+    Calculate mean reliability for each array in a ROI.
+    Arrays are contiguous electrode blocks (default 64 channels per array).
+
+    Returns:
+        list[dict]: [{"array_id": 1, "start_ch": ..., "end_ch": ..., "n_channels": ..., "mean_reliability": ...}, ...]
+    """
+    if ROI is None:
+        raise ValueError("ROI must be provided (e.g., 'IT').")
+    if array_size <= 0:
+        raise ValueError("array_size must be > 0.")
+
+    cfg = toml.load(toml_path)
+    index_start, index_end = cfg[f"map_{monkey_ID}"][ROI]
+
+    all_data = load_mat_file(data_path)
+    if "reliab" not in all_data:
+        raise KeyError(f"'reliab' not found in data. Keys: {list(all_data.keys())}")
+
+    # reliab shape is expected (pairs, channels)
+    reliab_roi = all_data["reliab"][:, index_start - 1:index_end]
+    mean_reliab_per_ch = np.mean(reliab_roi, axis=0)
+
+    out = []
+    n_channels = mean_reliab_per_ch.shape[0]
+    for i, s in enumerate(range(0, n_channels, array_size), start=1):
+        e = min(s + array_size, n_channels)
+        arr_vals = mean_reliab_per_ch[s:e]
+        reliable_vals = arr_vals[arr_vals >= reliab_threshold]
+        out.append({
+            "array_id": i,
+            "start_ch": int(index_start + s),
+            "end_ch": int(index_start + e - 1),
+            "n_channels": int(e - s),
+            "mean_reliability": float(np.mean(arr_vals)),
+            "n_reliable_channels": int(reliable_vals.size),
+            "mean_reliability_reliable_only": float(np.mean(reliable_vals)) if reliable_vals.size > 0 else float("nan"),
+        })
+    return out
 
 def _to_1d_per_channel(x, name="metric"):
     """
@@ -88,7 +141,7 @@ def plot_metric_bar(metric, title, threshold=None, figsize=(14, 4), ymax=None):
     plt.title(title)
     plt.tight_layout()
     # plt.show()
-    plt.savefig(f"/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/Data/signal_quality/{title.replace(' ', '_')}.png")
+    plt.savefig(f"/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/signal_quality/{title.replace(' ', '_')}.png")
 
 
 def split_test_train(image_ids, train_mua, test_percent = 0.2, seed = 42):
@@ -115,13 +168,13 @@ def split_test_train(image_ids, train_mua, test_percent = 0.2, seed = 42):
     return test_image_ids, train_image_ids, test_mua, train_mua
 
 # #retrieve settings
-# toml_path = "/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/MUA_analysis/src/train/config/config.toml"
-# base_path = '/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis'
+# toml_path = "/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/MUA_analysis/src/train/config/config.toml"
+# base_path = '/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis'
 # cfg = toml.load(toml_path)
 # MONKEY_ID = 'F'
 
 # #load all normalized data
-# data = load_mat_file('/Users/chanyu/Dropbox/NeuroData2025/BIU/Lab/TVSD_analysis/TVSD/monkeyF/THINGS_normMUA.mat')
+# data = load_mat_file('/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/TVSD/monkeyF/THINGS_normMUA.mat')
 # get_good_neurons(data=data['train_MUA'], ROI='V1', reliab_threshold=0.3)
 # # print(data.keys())
 
@@ -167,3 +220,35 @@ def split_test_train(image_ids, train_mua, test_percent = 0.2, seed = 42):
 #                     title=f"test: oracle (per channel)",
 #                     threshold=thresholds.get("oracle", None))
 
+# if __name__ == "__main__":
+#     MONKEY_ID = "F"
+#     ROI = "IT"
+#     ARRAY_SIZE = 64
+#     RELIAB_THRESHOLD = 0.3
+#     TOML_PATH = "/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/MUA_analysis/src/train/config/config.toml"
+#     DATA_PATH = "/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/TVSD/monkeyF/THINGS_normMUA_F.mat"
+
+#     rows = mean_reliability_by_array(
+#         monkey_ID=MONKEY_ID,
+#         ROI=ROI,
+#         data_path=DATA_PATH,
+#         toml_path=TOML_PATH,
+#         array_size=ARRAY_SIZE,
+#         reliab_threshold=RELIAB_THRESHOLD,
+#     )
+
+#     print(f"monkey={MONKEY_ID} roi={ROI} data_path={DATA_PATH}")
+#     print("-" * 80)
+#     for r in rows:
+#         print(
+#             f"array {r['array_id']:>2}: ch[{r['start_ch']}-{r['end_ch']}] "
+#             f"(n={r['n_channels']:>2}, reliable={r['n_reliable_channels']:>2}) "
+#             f"mean_all={r['mean_reliability']:.6f} "
+#             f"mean_reliable_only={r['mean_reliability_reliable_only']:.6f}"
+#         )
+#     print("-" * 80)
+#     print(f"overall mean of array means: {np.mean([r['mean_reliability'] for r in rows]):.6f}")
+#     print(
+#         f"overall mean (reliable only, threshold={RELIAB_THRESHOLD}): "
+#         f"{np.nanmean([r['mean_reliability_reliable_only'] for r in rows]):.6f}"
+#     )

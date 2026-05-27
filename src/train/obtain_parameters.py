@@ -3,6 +3,7 @@
 ######
 
 import pickle
+import os
 import numpy as np
 import torch
 from lucent.util import set_seed
@@ -58,6 +59,7 @@ def obtain_parameters(
         train_array_id = None,
         channel_mask = None,
         manual_parameter_json=None,
+        optuna_storage=None,
     ):
     iter1_done = False
     if use_grid_search:
@@ -383,7 +385,49 @@ def obtain_parameters(
 
             return val_corr
             
-        study = optuna.create_study(direction="maximize")
+        def _normalize_storage(storage_path_or_uri):
+            if storage_path_or_uri is None:
+                return None
+            if "://" in storage_path_or_uri:
+                return storage_path_or_uri
+            return f"sqlite:///{os.path.abspath(storage_path_or_uri)}"
+
+        def _pick_study_name(storage_uri, fixed_layer_name, fallback_name):
+            # Only auto-pick from DB when searching a single fixed layer.
+            if storage_uri is None or fixed_layer_name is None or fixed_layer_name == "ALL":
+                return fallback_name
+            try:
+                summaries = optuna.get_all_study_summaries(storage=storage_uri)
+            except Exception as e:
+                logger.warning(f"Could not read studies from storage: {e}. Fallback to {fallback_name}")
+                return fallback_name
+
+            names = [s.study_name for s in summaries]
+            layer_hits = [n for n in names if fixed_layer_name in n]
+            if not layer_hits:
+                logger.info(f"No prior study found for layer={fixed_layer_name}. Using new study {fallback_name}")
+                return fallback_name
+
+            exact_hits = [n for n in layer_hits if n.endswith(f"_{fixed_layer_name}") or n == fixed_layer_name]
+            selected = exact_hits[0] if exact_hits else layer_hits[0]
+            logger.info(f"Resuming study '{selected}' for fixed_layer={fixed_layer_name}")
+            return selected
+
+        storage_uri = _normalize_storage(optuna_storage)
+        fallback_study_name = os.path.splitext(os.path.basename(grid_filename))[0]
+        study_name = _pick_study_name(storage_uri, fixed_layer, fallback_study_name)
+
+        if storage_uri is None:
+            study = optuna.create_study(direction="maximize")
+            logger.info("Optuna running in-memory (no persistent history).")
+        else:
+            study = optuna.create_study(
+                direction="maximize",
+                study_name=study_name,
+                storage=storage_uri,
+                load_if_exists=True,
+            )
+            logger.info(f"Optuna storage={storage_uri}, study={study_name}, existing_trials={len(study.trials)}")
         study.optimize(objective, n_trials=150)
 
         print("Best parameters:", study.best_params)

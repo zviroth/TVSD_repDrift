@@ -7,6 +7,7 @@ from scipy.io import loadmat
 import torch
 from torchvision import datasets, transforms
 import os
+import importlib
 
 def retrieve_exp_imgs(exp_img_dict, imgs_path=None, transform=None):
 
@@ -38,10 +39,14 @@ def retrieve_exp_imgs(exp_img_dict, imgs_path=None, transform=None):
 
 def load_mat_file(file_path, mode=None, data_type=None, THINGS_PATH=None):
 
-    if mode=='hdf5storage':
-        import hdf5storage
+    if mode == 'hdf5storage':
         print("file_path: ", file_path)
-        mat = hdf5storage.loadmat(file_path, simplify_cells=True)
+        try:
+            hdf5storage = importlib.import_module("hdf5storage")
+            mat = hdf5storage.loadmat(file_path, simplify_cells=True)
+        except ModuleNotFoundError:
+            print("hdf5storage not installed; falling back to scipy.io.loadmat")
+            mat = loadmat(file_path, simplify_cells=True)
 
         train_image_ids = {}
         for index in range(0, len(mat[data_type][0])):
@@ -49,9 +54,12 @@ def load_mat_file(file_path, mode=None, data_type=None, THINGS_PATH=None):
             train_image_ids[index] = rel.replace("\\", "/")
 
         return train_image_ids
-    
-    with h5py.File(file_path, "r") as f:
-        print("Loaded with h5py. Keys:", list(f.keys()))
-        data_dict = {k: np.array(v) for k, v in f.items()}
-    
-    return data_dict
+
+    try:
+        with h5py.File(file_path, "r") as f:
+            print("Loaded with h5py. Keys:", list(f.keys()))
+            data_dict = {k: np.array(v) for k, v in f.items()}
+        return data_dict
+    except OSError:
+        print("h5py could not open file; falling back to scipy.io.loadmat")
+        return loadmat(file_path, simplify_cells=True)
