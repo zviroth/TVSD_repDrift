@@ -16,35 +16,36 @@ except ImportError:
     except ImportError:
         from permutation import _time_gap_matrix, _slope_from_matrices, _print_progress
 
-
-def compute_rdm_from_repetition(rep_matrix: np.ndarray) -> np.ndarray:
-    """
-    Build image-by-image RDM for one repetition.
-    rep_matrix shape: (n_images, n_neurons)
-    RDM[i, j] = 1 - Pearson(rep_matrix[i, :], rep_matrix[j, :])
-    """
-    if rep_matrix.ndim != 2:
-        raise ValueError(f"rep_matrix must be 2D (n_images, n_neurons), got {rep_matrix.shape}")
-
-    n_images = rep_matrix.shape[0]
-    rdm = np.full((n_images, n_images), np.nan, dtype=float)
-
-    for i in range(n_images):
-        for j in range(i, n_images):
-            rho = _pairwise_corr(rep_matrix[i, :], rep_matrix[j, :], mode="Pearson")
-            dissimilarity = 1.0 - rho if np.isfinite(rho) else np.nan
-            rdm[i, j] = dissimilarity
-            rdm[j, i] = dissimilarity
-
-    np.fill_diagonal(rdm, 0.0)
-    return rdm
-
-
-def build_rdms_over_repetitions(roi_data_masked: np.ndarray):
+def build_rdms(roi_data_masked: np.ndarray, metric: str = "Pearson"):
     """
     roi_data_masked shape: (n_images, n_reps, n_neurons)
-    Returns a list of n_reps RDMs, each (n_images, n_images).
+    outut: A list containing 30 separate RDMs
     """
+
+    def compute_rdm(rep_matrix, metric=metric):
+        n_images = rep_matrix.shape[0]
+        rdm = np.full((n_images, n_images), np.nan, dtype=float)
+
+        for i in range(n_images):
+            for j in range(i, n_images):
+                # Pass the dynamic metric instead of hardcoded Pearson: ["Pearson", "Spearman", "Euclidean"]
+                val = _pairwise_corr(rep_matrix[i, :], rep_matrix[j, :], mode=metric)
+                
+                if np.isfinite(val):
+                    # If correlation, convert to dissimilarity. If distance, use as-is.
+                    if metric.strip().lower() in ["pearson", "spearman"]:
+                        dissimilarity = 1.0 - val
+                    elif metric.strip().lower() == "euclidean":
+                        # print("Using Euclidean distance as RDM metric. Use the raw values without flipping")
+                        dissimilarity = val
+                else:
+                    dissimilarity = np.nan
+                    
+                rdm[i, j] = dissimilarity
+                rdm[j, i] = dissimilarity
+        
+        return rdm
+
     if roi_data_masked.ndim != 3:
         raise ValueError(
             f"roi_data_masked must be 3D (n_images, n_reps, n_neurons), got {roi_data_masked.shape}"
@@ -54,7 +55,7 @@ def build_rdms_over_repetitions(roi_data_masked: np.ndarray):
     rdms = []
     for rep_idx in range(n_reps):
         rep_matrix = roi_data_masked[:, rep_idx, :]
-        rdms.append(compute_rdm_from_repetition(rep_matrix))
+        rdms.append(compute_rdm(rep_matrix, metric=metric))
     return rdms
 
 
@@ -62,57 +63,53 @@ def _upper_triangle_excluding_diag(mat: np.ndarray) -> np.ndarray:
     iu = np.triu_indices(mat.shape[0], k=1)
     return mat[iu]
 
-
-def compute_gapwise_rdm_correlation_from_repetitions(roi_data_masked: np.ndarray):
+def compute_rdm_stability(
+    roi_data_masked: np.ndarray, 
+    rdm_metric: str = "Pearson", 
+    rdm_compare_mode: str = "Spearman"
+):
     """
-    1) Build one RDM per repetition (n_reps total).
-    2) Flatten upper triangle (k=1) of each RDM.
-    3) For each repetition gap, correlate upper-triangle vectors by Spearman.
-
+    Unified function to build RDMs, the similarity matrix, and gap-wise correlations.
+    Calculates pairwise correlations only once to save computation time.
+    
     Returns:
-        gaps, rdm_corr_vals_by_gap, rdm_corr_mean_by_gap, rdms
+        gaps, rdm_corr_vals_by_gap, rdm_corr_mean_by_gap, sim_mat, rdms
     """
-    rdms = build_rdms_over_repetitions(roi_data_masked)
+    # 1. Build RDMs using the specified metric (Pearson or Euclidean)
+    rdms = build_rdms(roi_data_masked, metric=rdm_metric)
     n_reps = len(rdms)
     rdm_vecs = [_upper_triangle_excluding_diag(rdm) for rdm in rdms]
 
+    # 2. Build the Similarity Matrix
+    sim_mat = np.full((n_reps, n_reps), np.nan, dtype=float)
+    for i in range(n_reps):
+        for j in range(i, n_reps):
+            # Correlate the RDM vectors
+            rho = _pairwise_corr(rdm_vecs[i], rdm_vecs[j], mode=rdm_compare_mode)
+            sim_mat[i, j] = rho
+            sim_mat[j, i] = rho
+
+    # 3. Extract Gap-wise arrays directly from the matrix diagonals
     rdm_corr_vals_by_gap = {gap: [] for gap in range(n_reps)}
     for gap in range(n_reps):
-        for start in range(0, n_reps - gap):
-            end = start + gap
-            rho = _pairwise_corr(rdm_vecs[start], rdm_vecs[end], mode="Spearman")
-            rdm_corr_vals_by_gap[gap].append(rho)
+        # The k-th diagonal of sim_mat gives exactly the values for time gap = k
+        gap_vals = np.diag(sim_mat, k=gap).tolist()
+        rdm_corr_vals_by_gap[gap] = gap_vals
 
     gaps = list(range(n_reps))
     rdm_corr_mean_by_gap = [
         np.nanmean(np.asarray(rdm_corr_vals_by_gap[g], dtype=float)) for g in gaps
     ]
-    return gaps, rdm_corr_vals_by_gap, rdm_corr_mean_by_gap, rdms
 
+    return gaps, rdm_corr_vals_by_gap, rdm_corr_mean_by_gap, sim_mat, rdms
 
-def build_rdm_similarity_matrix_from_repetitions(roi_data_masked: np.ndarray) -> np.ndarray:
-    """
-    Build repetition-by-repetition similarity matrix from RDM upper-triangle vectors.
-    sim_mat[i, j] = Spearman( vec(RDM_i upper), vec(RDM_j upper) )
-    """
-    rdms = build_rdms_over_repetitions(roi_data_masked) #define RDM for each repetition
-    n_reps = len(rdms)
-    rdm_vecs = [_upper_triangle_excluding_diag(rdm) for rdm in rdms] #take upper triangle of RDM, above each diagonal
-    sim_mat = np.full((n_reps, n_reps), np.nan, dtype=float)
-
-    for i in range(n_reps):
-        for j in range(i, n_reps):
-            rho = _pairwise_corr(rdm_vecs[i], rdm_vecs[j], mode="Spearman") #calculate Spearman correlation among all RDM vectors from all repetitons
-            sim_mat[i, j] = rho
-            sim_mat[j, i] = rho
-    return sim_mat #(30,30)
-
-
-def permutation_test_on_rdm_slope(
+def permutation_test_on_rdm(
     roi_data_masked: np.ndarray,
     n_permutations: int = 1000,
     rng=None,
     show_progress: bool = True,
+    rdm_metric: str = "Pearson",
+    rdm_compare_mode: str = "Spearman",
     stat_mode: str = "slope",
     sim_mat: np.ndarray = None,
 ):
@@ -141,7 +138,12 @@ def permutation_test_on_rdm_slope(
         gen = np.random.default_rng(rng)
 
     if sim_mat is None:
-        sim_mat = build_rdm_similarity_matrix_from_repetitions(roi_data_masked)  # output: (n_reps, n_reps)
+        _, _, _, sim_mat, _ = compute_rdm_stability(
+            roi_data_masked, 
+            rdm_metric=rdm_metric,       # The metric used to build the RDMs
+            rdm_compare_mode=rdm_compare_mode # The metric used to compare the RDMs
+        )  # output: (n_reps, n_reps)
+    
     gap_mat = _time_gap_matrix(n_reps) #output: (30,30)
     stat_mode_l = str(stat_mode).strip().lower()
     if stat_mode_l == "slope":
@@ -159,7 +161,7 @@ def permutation_test_on_rdm_slope(
         return np.nan, np.nan, np.array([])
 
     perm_stats = []
-    update_every = max(1, n_permutations // 200)
+    update_every = max(1, n_permutations // 5)
     for i in range(1, n_permutations + 1):
         perm = gen.permutation(n_reps) # define random order repetition ids
         gap_perm = gap_mat[np.ix_(perm, perm)] #assign the generated repetition ids for both rows and columns
@@ -179,7 +181,13 @@ def permutation_test_on_rdm_slope(
 
     perm_stats = np.asarray(perm_stats, dtype=float)
     if perm_stats.size > 0:
-        k = np.sum(perm_stats <= true_stat)
+        if rdm_compare_mode.lower() == "euclidean":
+            # Distance increases over time -> Positive Slope Expected -> Right-tailed test
+            k = np.sum(perm_stats >= true_stat)
+        else:
+            # Similarity decreases over time -> Negative Slope Expected -> Left-tailed test
+            k = np.sum(perm_stats <= true_stat)
+            
         B = perm_stats.size
         pval = (k + 1) / (B + 1)
     else:

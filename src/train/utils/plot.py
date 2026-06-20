@@ -29,25 +29,10 @@ except ImportError:
     except ImportError:
         from permutation import permutation_test_on_slope
 
-try:
-    from src.train.utils.rdm import (
-        compute_gapwise_rdm_correlation_from_repetitions,
-        permutation_test_on_rdm_slope,
-        build_rdm_similarity_matrix_from_repetitions,
-    )
-except ImportError:
-    try:
-        from .rdm import (
-            compute_gapwise_rdm_correlation_from_repetitions,
-            permutation_test_on_rdm_slope,
-            build_rdm_similarity_matrix_from_repetitions,
-        )
-    except ImportError:
-        from rdm import (
-            compute_gapwise_rdm_correlation_from_repetitions, 
-            permutation_test_on_rdm_slope,
-            build_rdm_similarity_matrix_from_repetitions,
-        )
+from src.train.utils.rdm import (
+    compute_rdm_stability,
+    permutation_test_on_rdm,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -55,25 +40,28 @@ logger = logging.getLogger(__name__)
 def RDM_analysis(
     monkey_to_roi_data_masked,
     save_path,
-    roi_order=("V1", "V4", "IT"),
+    rois=("V1", "V4", "IT"),
     monkey_order=("F", "N"),
     mode="slope",
     n_permutations=1000,
-    split_corr_factor=1
+    rdm_metric="Pearson",
+    rdm_compare_mode="Spearman",
 ):
     fig, axes = plt.subplots(
         nrows=len(monkey_order),
-        ncols=len(roi_order),
-        figsize=(4.8 * len(roi_order), 3.8 * len(monkey_order)),
+        ncols=len(rois),
+        figsize=(4.8 * len(rois), 3.8 * len(monkey_order)),
         sharex=True,
         sharey=True,
     )
     axes = np.atleast_2d(axes)
 
     trend_tests = []
+    analyzed_rdm_sum = {}
+
     for m_idx, monkey in enumerate(monkey_order):
         roi_to_data = monkey_to_roi_data_masked.get(monkey, {})
-        for r_idx, roi in enumerate(roi_order):
+        for r_idx, roi in enumerate(rois):
             ax = axes[m_idx, r_idx]
             if roi not in roi_to_data:
                 ax.set_visible(False)
@@ -81,21 +69,31 @@ def RDM_analysis(
 
             roi_data_masked = roi_to_data[roi] #get ROI data: should be (n_images, n_reps, n_neurons)?
             n_images, n_reps, n_neurons = roi_data_masked.shape
-            gaps, rdm_vals_by_gap, rdm_mean_by_gap, _ = (
-                compute_gapwise_rdm_correlation_from_repetitions(roi_data_masked)
+            
+            
+            gaps, rdm_vals_by_gap, rdm_mean_by_gap, sim_mat, rdms = compute_rdm_stability(
+                roi_data_masked, 
+                rdm_metric=rdm_metric,
+                rdm_compare_mode=rdm_compare_mode 
             )
+            analyzed_rdm_sum[roi] = {'gaps': gaps, 'rdm_vals_by_gap': rdm_vals_by_gap, 'rdm_mean_by_gap': rdm_mean_by_gap, 'sim_mat': sim_mat, 'rdms': rdms}
 
-            # [Important] - exclude gap=0
+
+            # Exclude gap=0 and convert mean similarity to dissimilarity for plotting
             gaps = gaps[1:]
-            rdm_mean_by_gap = rdm_mean_by_gap[1:]
+            rdm_mean_by_gap = np.array(rdm_mean_by_gap[1:])
             stat_mode = str(mode).strip()
-            sim_mat = build_rdm_similarity_matrix_from_repetitions(roi_data_masked)
-            rdm_stat, rdm_p, perm_stats = permutation_test_on_rdm_slope(
+            
+            # Pass the sim_mat directly into the permutation test!
+            rdm_stat, rdm_p, perm_stats = permutation_test_on_rdm(
                 roi_data_masked,
                 n_permutations=n_permutations,
+                rdm_metric=rdm_metric,
+                rdm_compare_mode=rdm_compare_mode,
                 stat_mode=stat_mode,
                 sim_mat=sim_mat,
             )
+            
             stat_label = f"Perm {stat_mode}={rdm_stat:.3f}, p={rdm_p:.3g}"
             trend_tests.append((monkey, roi, rdm_stat, rdm_p, perm_stats))
 
@@ -121,7 +119,7 @@ def RDM_analysis(
             if m_idx == len(monkey_order) - 1:
                 ax.set_xlabel("Repetition Gap")
             if r_idx == 0:
-                ax.set_ylabel(f"{stat_mode} corr (RDM upper-triangle)" if stat_mode.lower() in ("pearson","spearman") else "Slope")
+                ax.set_ylabel(f"{rdm_compare_mode} (RDM upper-triangle)")
             ax.text(
                 0.98,
                 0.05,
@@ -132,66 +130,134 @@ def RDM_analysis(
                 fontsize=8,
                 bbox=dict(boxstyle="round", facecolor="wheat", alpha=0.3),
             )
-
+            if rdm_compare_mode.lower() == "euclidean":
+                ax.set_ylim(0.0, 250)
+            else:
+                ax.set_ylim(0.0, 0.7)
+            
     axes[0, 0].legend(frameon=False, fontsize=9)
-    if len(trend_tests) > 0:
-        pvals = [t[3] for t in trend_tests]
-        print(f"[RDM] multi statistical test correction - trend_tests: ", len(trend_tests))
+
+    fig.suptitle(
+        f"RDM permutation stability test: {rdm_metric}-defined RDMs, compared with {rdm_compare_mode}, perm={stat_mode}",
+        fontsize=13,
+    )
+    plt.tight_layout(rect=[0, 0, 1, 0.96])
+    os.makedirs(os.path.dirname(save_path), exist_ok=True)
+    plt.savefig(save_path, dpi=300)
+    plt.close(fig)
+    logger.info(f"Saved RDM elapsed-time subplot figure: {save_path}")
+
+    return trend_tests, analyzed_rdm_sum
+
+def correct_and_plot_rdm_analysis(
+        trend_tests_list, 
+        save_path, 
+        mode="slope", 
+        monkey_order=("F", "N"), 
+        rois=("V1", "V4", "IT"), 
+        rdm_compare_mode="Spearman",
+        multi_p_correction=True,
+        original_p_threshold=0.05,
+        norm_mode=None):
+
+    stat_mode = str(mode).strip()
+
+    # 1. Collect all p-values
+    pvals_all = []
+    for trend_tests in trend_tests_list:
+        pvals_all.extend([t[3] for t in trend_tests]) 
+    
+    print(f"[RDM][correction={multi_p_correction}] multi statistical test correction - trend_tests: ", len(trend_tests_list), len(pvals_all))
+    alpha_dict = {}
+    flat_idx = 0
+    
+    if multi_p_correction: #[Optional]: if correction necessary
         reject, alpha_rank, _ = holm_bonferroni_correction(
-            pvals,
-            alpha=0.05,
-            n_tests=len(trend_tests)*split_corr_factor,
+            pvals_all,
+            alpha=original_p_threshold,
+            n_tests=len(pvals_all),
         )
+
+        for window_id, trend_tests in enumerate(trend_tests_list):
+            for monkey, roi, stat_val, pval, _ in trend_tests:
+                alpha_dict[(window_id, monkey, roi)] = (alpha_rank[flat_idx], reject[flat_idx])
+                flat_idx += 1
+    else: #if no correction, just assign the original p value and significance based on 0.05 threshold
+        for window_id, trend_tests in enumerate(trend_tests_list):
+            for monkey, roi, stat_val, pval, _ in trend_tests:
+                is_reject = pval < original_p_threshold
+                alpha_dict[(window_id, monkey, roi)] = (original_p_threshold, is_reject)
+
+
+    for window_id, trend_tests in enumerate(trend_tests_list):
         stats_results = []
-        for i, (monkey, roi, stat_val, pval, _) in enumerate(trend_tests):
-            sig = "HB-significant" if reject[i] else "HB-ns"
+        for monkey, roi, stat_val, pval, _ in trend_tests:
+            # Safely fetch the exact mapped alpha and significance
+            alpha, is_reject = alpha_dict[(window_id, monkey, roi)]
+            if multi_p_correction:
+                sig = "HB-significant" if is_reject else "HB-ns"
+            else:
+                sig = "significant" if is_reject else "ns"
+
             logger.info(
-                f"[RDM PermTest][{monkey}][{roi}] {stat_mode}={stat_val:.4f}, "
-                f"p={pval:.4g}, holm_alpha={alpha_rank[i]:.4g}, {sig}"
+                f"[RDM PermTest][{monkey}][{roi}, win={window_id}, norm={norm_mode}] {stat_mode}={stat_val:.4f}, "
+                f"p={pval:.4g},alpha={alpha:.4g}, {sig}"
             )
-            stats_results.append({'monkey': monkey, 'stat_mode': stat_mode, 'roi': roi, 'stat_val': stat_val, 'pval': pval, 'holm_alpha': alpha_rank[i], 'significant': sig})
-        
+            stats_results.append({
+                'monkey': monkey, 'stat_mode': stat_mode, 'roi': roi, 
+                'stat_val': stat_val, 'pval': pval, 
+                'alpha':alpha, 'significant': sig
+            })
+
         stats_dir = os.path.join(os.path.dirname(save_path), "stats")
         os.makedirs(stats_dir, exist_ok=True)
-        stats_pkl_path = os.path.join(stats_dir, os.path.basename(save_path).replace('.png', '_rdm_stats.pkl'))
+        stats_pkl_path = os.path.join(stats_dir, os.path.basename(save_path).replace('.png', f'_rdm_stats_window{window_id}.pkl'))
         with open(stats_pkl_path, 'wb') as f:
             pickle.dump(stats_results, f)
-        logger.info(f"Saved RDM stats_results pickle: {stats_pkl_path}")
 
+        # --- PLOT PART ---
         fig_dist, axes_dist = plt.subplots(
-            nrows=len(monkey_order),
-            ncols=len(roi_order),
-            figsize=(4.8 * len(roi_order), 3.8 * len(monkey_order)),
-            sharex=True,
-            sharey=True,
+            nrows=len(monkey_order), ncols=len(rois),
+            figsize=(4.8 * len(rois), 3.8 * len(monkey_order)),
+            sharex=True, sharey=True,
         )
         axes_dist = np.atleast_2d(axes_dist)
         trend_map = {(m, r): (s, p, perms) for m, r, s, p, perms in trend_tests}
+        
         for m_idx, monkey in enumerate(monkey_order):
-            for r_idx, roi in enumerate(roi_order):
+            for r_idx, roi in enumerate(rois):
                 axd = axes_dist[m_idx, r_idx]
                 key = (monkey, roi)
                 if key not in trend_map:
                     axd.set_visible(False)
                     continue
+                    
                 stat_val, _pval, perm_slopes = trend_map[key]
                 if perm_slopes is None or len(perm_slopes) == 0:
                     axd.set_visible(False)
                     continue
-                test_idx = next(i for i, t in enumerate(trend_tests) if t[0] == monkey and t[1] == roi)
-                holm_alpha = alpha_rank[test_idx]
+                    
+                # Safely fetch the exact mapped alpha for the plot!
+                alpha, _ = alpha_dict[(window_id, monkey, roi)]
+                
                 axd.hist(perm_slopes, bins=30, alpha=0.6, color="black", edgecolor="black", linewidth=0.5)
                 label_stat = "slope" if stat_mode.lower() == "slope" else "corr"
                 axd.axvline(stat_val, color="tab:orange", linewidth=3, label=f"Observed {label_stat}={stat_val:.5f}")
-                if np.isfinite(holm_alpha):
-                    threshold_val = np.quantile(perm_slopes, holm_alpha)
+                
+                if np.isfinite(alpha):
+                    # --- CRITICAL FIX 2: Dynamic Left/Right tail quantile ---
+                    if rdm_compare_mode.lower() == "euclidean":
+                        threshold_val = np.quantile(perm_slopes, 1.0 - alpha)
+                        tail_label = "right-tail"
+                    else:
+                        threshold_val = np.quantile(perm_slopes, alpha)
+                        tail_label = "left-tail"
+                        
                     axd.axvline(
-                        threshold_val,
-                        color="red",
-                        linestyle="--",
-                        linewidth=2,
-                        label=f"Holm left-tail α={holm_alpha:.4f} ({label_stat}={threshold_val:.5f})", #corrected alpha value, calculated threshold slope value based on alpha(p value space)
+                        threshold_val, color="red", linestyle="--", linewidth=2,
+                        label=f"[correction={multi_p_correction}]{tail_label} α={alpha:.4f} ({label_stat}={threshold_val:.5f})",
                     )
+                
                 axd.set_title(f"Monkey {monkey} | {roi}", fontsize=10)
                 if m_idx == len(monkey_order) - 1:
                     axd.set_xlabel("Slope" if stat_mode.lower() == "slope" else "Correlation")
@@ -202,21 +268,11 @@ def RDM_analysis(
 
         fig_dist.suptitle(f"RDM permutation null distributions ({stat_mode})", fontsize=13)
         plt.tight_layout(rect=[0, 0, 1, 0.96])
-        dist_path = save_path.replace(".png", "_distributions.png")
-        os.makedirs(os.path.dirname(dist_path), exist_ok=True)
-        fig_dist.savefig(dist_path, dpi=300)
+        
+        # Cleaned up the file naming slightly here too
+        os.makedirs(os.path.dirname(save_path), exist_ok=True)
+        fig_dist.savefig(save_path, dpi=300)
         plt.close(fig_dist)
-        logger.info(f"Saved RDM permutation distribution plots: {dist_path}")
-
-    fig.suptitle(
-        f"RDM permutation stability test ({mode}) over elapsed time",
-        fontsize=13,
-    )
-    plt.tight_layout(rect=[0, 0, 1, 0.96])
-    os.makedirs(os.path.dirname(save_path), exist_ok=True)
-    plt.savefig(save_path, dpi=300)
-    plt.close(fig)
-    logger.info(f"Saved RDM elapsed-time subplot figure: {save_path}")
 
 
 def _compute_correlation_stats(roi_data_masked):
@@ -263,9 +319,9 @@ def PV_tuning_vec_analysis(
     manual_category,
     save_path,
     mode="slope",
+    vec_metric="Pearson",
     exclude=None,
-    n_permutations=1000,
-    split_corr_factor=1
+    n_permutations=1000
 ):
     if exclude is None:
         exclude = []
@@ -285,8 +341,10 @@ def PV_tuning_vec_analysis(
     if len(rois) == 1:
         axes = np.array([[axes[0]], [axes[1]]])
 
-    trend_tests = []
+    trend_tests_pv = []
+    trend_tests_tv = []
 
+    analyzed_vec_sum = {}
     for r_idx, roi in enumerate(rois):
         ax_top = axes[0, r_idx]
         ax_tuning = axes[1, r_idx]
@@ -294,8 +352,16 @@ def PV_tuning_vec_analysis(
         n_images, n_reps, n_neurons = roi_data_masked.shape
 
         gaps, pv_vals_by_gap, tuning_vals_by_gap, pv_mean_by_gap, tuning_mean_by_gap = (
-            compute_gapwise_correlation_from_repetitions(roi_data_masked, mode="Pearson")
+            compute_gapwise_correlation_from_repetitions(roi_data_masked, mode=vec_metric)
         )
+        analyzed_vec_sum[roi] = {
+            'gaps': gaps,
+            'pv_vals_by_gap': pv_vals_by_gap,
+            'tuning_vals_by_gap': tuning_vals_by_gap,
+            'pv_mean_by_gap': pv_mean_by_gap,
+            'tuning_mean_by_gap': tuning_mean_by_gap,
+            'meta': {'model': mode, 'vec_metric': vec_metric}
+        }
 
         gaps = gaps[1:]
         pv_mean_by_gap = pv_mean_by_gap[1:]
@@ -308,12 +374,12 @@ def PV_tuning_vec_analysis(
             n_permutations=n_permutations,
             stat_mode=stat_mode, #here the one used to test the relatinship between PV/TV and time gap
         )
-        trend_tests.append((roi, "PV", pv_stat, pv_p, pv_perm))
-        trend_tests.append((roi, "Tuning", tuning_stat, tuning_p, tuning_perm))
+        trend_tests_pv.append((roi, "PV", pv_stat, pv_p, pv_perm))
+        trend_tests_tv.append((roi, "Tuning", tuning_stat, tuning_p, tuning_perm))
         stat_label_pv = f"Perm {stat_mode}={pv_stat:.3f}, p={pv_p:.3g}"
         stat_label_tuning = f"Perm {stat_mode}={tuning_stat:.3f}, p={tuning_p:.3g}"
 
-        for g in gaps:
+        for g in gaps: #gap 0 is removed already
             pv_arr = np.asarray(pv_vals_by_gap[g], dtype=float)
             tu_arr = np.asarray(tuning_vals_by_gap[g], dtype=float)
 
@@ -343,80 +409,144 @@ def PV_tuning_vec_analysis(
                        fontsize=8, bbox=dict(boxstyle='round', facecolor='wheat', alpha=0.3))
         ax_tuning.legend(frameon=False, fontsize=9)
 
-    pvals = [t[3] for t in trend_tests]
-    print(f"[PV,TV] multi statistical test corrections - trend_tests: ", len(trend_tests))
-    reject, alpha_rank, order = holm_bonferroni_correction(pvals, alpha=0.05, n_tests=len(trend_tests)*split_corr_factor)
-    stats_results = []
-    for i, (roi, metric, stat_val, pval, perm_stats) in enumerate(trend_tests):
-        sig = "HB-significant" if reject[i] else "HB-ns"
-        stat_type = "slope" if mode.lower() == "slope" else "corr"
-        logger.info(
-            f"[{mode}Test][{monkey_ID}][{roi}][{metric}] "
-            f"{stat_type}={stat_val:.4f}, p={pval:.4g}, holm_alpha={alpha_rank[i]:.4g}, {sig}"
-        )
-        stats_results.append({'monkey': monkey_ID, 'mode':mode, 'metric': metric, 'roi': roi, 'stat_val': stat_val, 'pval': pval, 'holm_alpha': alpha_rank[i], 'significant': sig})
-        
-    stats_dir = os.path.join(os.path.dirname(save_path), "stats")
-    os.makedirs(stats_dir, exist_ok=True)
-    stats_pkl_path = os.path.join(stats_dir, os.path.basename(save_path).replace('.png', 'pv-tv_stats.pkl'))
-    with open(stats_pkl_path, 'wb') as f:
-        pickle.dump(stats_results, f)
-    logger.info(f"Saved RDM stats_results pickle: {stats_pkl_path}")
-
-    fig_dist, axes_dist = plt.subplots(nrows=2, ncols=len(rois), figsize=(max(12, 4.4 * len(rois)), 8.0))
-    if len(rois) == 1:
-        axes_dist = np.array([[axes_dist[0]], [axes_dist[1]]])
-    
-    for roi_col_idx, roi in enumerate(rois):
-        pv_entry = trend_tests[2 * roi_col_idx]
-        tuning_entry = trend_tests[2 * roi_col_idx + 1]
-        
-        for row_idx, entry in enumerate([pv_entry, tuning_entry]):
-            roi_name, metric, stat_val, pval, perm_stats = entry
-            if perm_stats is None or len(perm_stats) == 0:
-                continue
-            test_idx = 2 * roi_col_idx + row_idx
-            holm_alpha = alpha_rank[test_idx]
-            
-            ax_dist = axes_dist[row_idx, roi_col_idx]
-            ax_dist.hist(perm_stats, bins=30, alpha=0.6, color="black", edgecolor="black", linewidth=0.5)
-            label_stat = "slope" if mode.lower() == "slope" else "corr"
-            ax_dist.axvline(stat_val, color="tab:orange", linewidth=3, label=f"Observed {label_stat}={stat_val:.4f}")
-            
-            if np.isfinite(holm_alpha):
-                threshold_val = np.quantile(perm_stats, holm_alpha)
-                ax_dist.axvline(
-                    threshold_val,
-                    color="red",
-                    linestyle="--",
-                    linewidth=2,
-                    label=f"Holm left-tail α={holm_alpha:.4f} ({threshold_val:.4f})",
-                )
-            
-            ax_dist.set_xlabel("Slope" if mode.lower() == "slope" else "Correlation", fontsize=9)
-            ax_dist.set_ylabel("Count", fontsize=9)
-            ax_dist.set_title(f"{roi_name} {metric} | Null distribution (N=1000)", fontsize=10)
-            ax_dist.legend(frameon=False, fontsize=8)
-            ax_dist.grid(alpha=0.2)
-    
-    fig_dist.suptitle(
-        f"Permutation null distributions ({mode}) - {monkey_ID} (exclude={sorted(exclude_set)})",
-        fontsize=13,
-    )
-    plt.tight_layout(rect=[0, 0, 1, 0.96])
-    dist_path = save_path.replace(".png", "_distributions.png")
-    os.makedirs(os.path.dirname(dist_path), exist_ok=True)
-    fig_dist.savefig(dist_path, dpi=300)
-    plt.close(fig_dist)
-    logger.info(f"Saved permutation distribution plots: {dist_path}")
-
     fig.suptitle(
-        f"{mode} stability test - PV vs Tuning over elapsed time - Monkey {monkey_ID} "
-        f"(exclude={sorted(exclude_set)})",
-        fontsize=13,
-    )
+            f"{mode} stability test - PV vs Tuning over elapsed time - Monkey {monkey_ID} "
+            f"(exclude={sorted(exclude_set)})",
+            fontsize=13,
+        )
     plt.tight_layout(rect=[0, 0, 1, 0.96])
     os.makedirs(os.path.dirname(save_path), exist_ok=True)
     plt.savefig(save_path, dpi=300)
     plt.close(fig)
     logger.info(f"Saved tuning-curve correlation subplot figure for monkey {monkey_ID}: {save_path}")
+    
+    return trend_tests_pv, trend_tests_tv, analyzed_vec_sum
+    
+def correct_and_plot_vector_analysis(
+        trend_tests_list,
+        rois,
+        monkey_ID,
+        save_path,
+        mode="slope",
+        vec_type='PV',
+        exclude_set=[],
+        multi_p_correction=True,
+        original_p_threshold=0.05,
+        norm_mode=None
+    ):
+
+    stat_mode = str(mode).strip()
+    
+    # 1. summarize all p-values
+    pvals_all = []
+    for trend_tests in trend_tests_list:
+        pvals_all.extend([t[3] for t in trend_tests]) 
+    
+    logger.info(f"[{vec_type}][correction={multi_p_correction}] summarize statistical tests: {len(trend_tests_list)}, {len(pvals_all)}")
+    
+    alpha_dict = {}
+    flat_idx = 0
+
+    #calculate the corrected p value for each test
+    if multi_p_correction: #[Optional]: if correction necessary
+        reject, alpha_rank, _ = holm_bonferroni_correction(
+            pvals_all,
+            alpha=original_p_threshold,
+            n_tests=len(pvals_all),
+        )
+        
+        for window_id, trend_tests in enumerate(trend_tests_list):
+            for roi, metric, stat_val, pval, _ in trend_tests:
+                # PV/TV trend_tests format: (roi, "PV", pv_stat, pv_p, pv_perm)
+                alpha_dict[(window_id, roi)] = (alpha_rank[flat_idx], reject[flat_idx])
+                flat_idx += 1
+    else: #if no correction, just assign the original p value and significance based on 0.05 threshold
+        for window_id, trend_tests in enumerate(trend_tests_list):
+            for roi, metric, stat_val, pval, _ in trend_tests:
+                is_reject = pval < original_p_threshold
+                alpha_dict[(window_id, roi)] = (original_p_threshold, is_reject)
+
+
+    for window_id, trend_tests in enumerate(trend_tests_list):
+        stats_results = []
+        for roi, metric, stat_val, pval, _ in trend_tests:
+
+            alpha, is_reject = alpha_dict[(window_id, roi)]
+            if multi_p_correction:
+                sig = "HB-significant" if is_reject else "HB-ns"
+            else:
+                sig = "significant" if is_reject else "ns"
+            
+            # Using monkey_ID directly since it isn't in the PV/TV tuple
+            logger.info(
+                f"[{vec_type} PermTest][{monkey_ID}][{roi}, win={window_id}, norm={norm_mode}] {stat_mode}={stat_val:.4f}, "
+                f"p={pval:.4g}, alpha={alpha:.4g}, {sig}"
+            )
+            stats_results.append({
+                'monkey': monkey_ID, 'stat_mode': stat_mode, 'roi': roi, 
+                'stat_val': stat_val, 'pval': pval, 
+                'alpha': alpha, 'significant': sig
+            })
+        
+        # Save Pickle 
+        stats_dir = os.path.join(os.path.dirname(save_path), "stats")
+        os.makedirs(stats_dir, exist_ok=True)
+        stats_pkl_path = os.path.join(stats_dir, os.path.basename(save_path).replace('.png', f'_stats.pkl'))
+        with open(stats_pkl_path, 'wb') as f:
+            pickle.dump(stats_results, f)
+        logger.info(f"Saved {vec_type} stats_results pickle: {stats_pkl_path}")
+
+        # --- PLOT PART ---
+        fig_dist, axes_dist = plt.subplots(nrows=1, ncols=len(rois), figsize=(max(12, 4.4 * len(rois)), 4.0))
+        axes_dist = np.atleast_2d(axes_dist)
+        
+        trend_map = {r: (m, s, p, perms) for r, m, s, p, perms in trend_tests}
+        
+        for roi_col_idx, roi in enumerate(rois):
+            if roi not in trend_map:
+                axes_dist[0, roi_col_idx].set_visible(False)
+                continue
+                
+            metric, stat_val, pval, perm_stats = trend_map[roi]
+            
+            if perm_stats is None or len(perm_stats) == 0:
+                axes_dist[0, roi_col_idx].set_visible(False)
+                continue
+                
+            # Safely fetch the exact mapped alpha for the plot!
+            alpha, _ = alpha_dict[(window_id, roi)]
+            
+            ax_dist = axes_dist[0, roi_col_idx]
+            ax_dist.hist(perm_stats, bins=30, alpha=0.6, color="black", edgecolor="black", linewidth=0.5)
+            
+            label_stat = "slope" if mode.lower() == "slope" else "corr"
+            ax_dist.axvline(stat_val, color="tab:orange", linewidth=3, label=f"Observed {label_stat}={stat_val:.4f}")
+            
+            if np.isfinite(alpha):
+                # PV and TV are always left-tailed tests
+                threshold_val = np.quantile(perm_stats, alpha)
+                ax_dist.axvline(
+                    threshold_val,
+                    color="red",
+                    linestyle="--",
+                    linewidth=2,
+                    label=f"[correction={multi_p_correction}] left-tail α={alpha:.4f} ({threshold_val:.4f})",
+                )
+            
+            ax_dist.set_xlabel("Slope" if mode.lower() == "slope" else "Correlation", fontsize=9)
+            ax_dist.set_ylabel("Count", fontsize=9)
+            ax_dist.set_title(f"{roi} {metric} | Null distribution (N={len(perm_stats)})", fontsize=10)
+            ax_dist.legend(frameon=False, fontsize=8)
+            ax_dist.grid(alpha=0.2)
+            ax_dist.set_ylim(0, 120)
+        
+        fig_dist.suptitle(
+            f"{vec_type} Permutation null distributions ({mode}) - Monkey {monkey_ID} (exclude={sorted(exclude_set)})",
+            fontsize=13,
+        )
+        plt.tight_layout(rect=[0, 0, 1, 0.96])
+        
+        os.makedirs(os.path.dirname(save_path), exist_ok=True)
+        fig_dist.savefig(save_path, dpi=300)
+        plt.close(fig_dist)
+        logger.info(f"Saved {vec_type} permutation distribution plots: {save_path}")

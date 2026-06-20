@@ -12,7 +12,15 @@ def _pairwise_corr(a: np.ndarray, b: np.ndarray, mode: str):
             return np.nan
         rho, _ = pearsonr(a[m], b[m])
         return float(rho) if np.isfinite(rho) else np.nan
-    raise ValueError(f"mode must be 'Spearman' or 'Pearson', got {mode}")
+    if mode_l == "euclidean":
+        m = np.isfinite(a) & np.isfinite(b)
+        if np.sum(m) < 1:  # Need at least 1 valid pair to compute distance
+            return np.nan
+        # Calculate Euclidean distance using the L2 norm
+        dist = np.linalg.norm(a[m] - b[m])
+        return float(dist)
+
+    raise ValueError(f"mode must be 'Spearman', 'Pearson', or 'Euclidean', got {mode}")
 
 
 def compute_gapwise_correlation_from_repetitions(roi_data_masked: np.ndarray, mode: str = "Spearman"):

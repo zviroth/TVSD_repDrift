@@ -156,7 +156,7 @@ def permutation_test_on_slope(
 
     pv_perm_stats = []
     tuning_perm_stats = []
-    update_every = max(1, n_permutations // 200)  # ~0.5% update frequency
+    update_every = max(1, n_permutations // 5)  # ~0.5% update frequency
     for i in range(1, n_permutations + 1):
         perm = gen.permutation(n_reps)
         gap_perm = gap_mat[np.ix_(perm, perm)]  # same permutation on rows + cols
