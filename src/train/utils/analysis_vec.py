@@ -82,7 +82,8 @@ if __name__ == "__main__":
         force=True,
     )
     
-    vec_settings = [{'vec_mode':'Pearson', 'vec_metric':'Pearson'},
+    vec_settings = [
+                    # {'vec_mode':'Pearson', 'vec_metric':'Pearson'},
                     {'vec_mode':'Spearman', 'vec_metric':'Pearson'},
                     # {'vec_mode':'Pearson', 'vec_metric':'euclidean'},
                     # {'vec_mode':'Spearman', 'vec_metric':'euclidean'}
@@ -92,18 +93,21 @@ if __name__ == "__main__":
     all_processed_data = defaultdict(dict)
     window_size = 30
     step_size = 10
+    window_mode = True
 
     for setting in vec_settings:
     # for setting in rdm_settings:
         logger.info(f"Processing setting: mode={setting.keys}")
         # for monkey, norm_mode in [('F', 'per-day'), ('F', 'per-rep')]:
-        for monkey, norm_mode in [('F', 'per-rep'), ('N', 'per-rep')]:
+        # for monkey, norm_mode in [('F', 'per-rep'), ('N', 'per-rep')]:
+        for monkey, norm_mode in [('F', 'per-rep')]:
             
-            processed_data_path = f"/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/test_data/monkey_{monkey}/sliding_window_mua_monkey_{monkey}_{norm_mode}_{window_size}_{step_size}.pkl"
-
-            # processed_data_path = "/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/test_data/monkey_F/sliding_windo_dummy_30_10.pkl"
-
-            # processed_data_path = f"/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/test_data/monkey_{monkey}/original_mua_monkey_{monkey}_{norm_mode}.pkl"
+            if window_mode:
+                # processed_data_path = f"/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/test_data/monkey_{monkey}/sliding_window_mua_monkey_{monkey}_{norm_mode}_{window_size}_{step_size}.pkl"
+                # processed_data_path = f"/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/test_data/monkey_{monkey}/full_sliding_window_mua_monkey_{monkey}_{norm_mode}_{window_size}_{step_size}.pkl"
+                processed_data_path = f"/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/test_data/monkey_F/inspect_data/sliding_norm_ori_window_monkey_{monkey}_{norm_mode}_{window_size}_{step_size}.pkl"
+            else:
+                processed_data_path = f"/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/test_data/monkey_{monkey}/original_mua_monkey_{monkey}_{norm_mode}.pkl"
             
             manual_category = [item['manual_category'] for item in stim_imgs["test_imgs"]]
             for roi in ['V1', 'V4', 'IT']:
@@ -127,14 +131,18 @@ if __name__ == "__main__":
                 print(f"[debug] - window_id: {window_id}, keys: {data[monkey].keys(), data.keys()}, data: {np.array(data[monkey]['V1']).shape}")
                 #window_id: 0, keys: (dict_keys(['V1', 'V4', 'IT']), dict_keys(['F'])), data: (100, 30, 332)
                 
+                if window_mode:
+                    save_path=f"/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis/sliding_vecs/{window_size}_{step_size}/vec_analysis_{monkey}_{norm_mode}_window{window_id}.png" #results contain all region outputs
+                else:
+                    save_path=f"/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis/no-window/vecs/vec_analysis_{monkey}_{norm_mode}_window{window_id}.png" #results contain all region outputs
+                
                 pv_stats, tv_stats, analyzed_vec_sum = PV_tuning_vec_analysis( #return 3 rois for each
                     monkey_ID=monkey,
                     roi_to_data_masked=data[monkey],
                     manual_category=manual_category,
                     mode=setting['vec_mode'],
                     vec_metric=setting['vec_metric'],
-                    save_path=f"/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis/sliding_vecs/{window_size}_{step_size}/vec_analysis_{monkey}_{norm_mode}_window{window_id}.png", #results contain all region outputs
-                    # save_path=f"/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis/no-window/vecs/vec_analysis_{monkey}_{norm_mode}_window{window_id}.png", #results contain all region outputs
+                    save_path=save_path,
                     # exclude=['Plant', 'Others'],
                 )
                 pv_results.append(pv_stats)
@@ -142,12 +150,19 @@ if __name__ == "__main__":
                 analyzed_vec_sums.append({'stats': [pv_stats, tv_stats],'result': analyzed_vec_sum, 'norm_mode': norm_mode, 'monkey': monkey, 'setting': setting, 'window_id': window_id})
                 
             #3. conduct multiple statistical comparison correction and plot -> save only last window plot
+
+            if window_mode:
+                save_path_pv=f"/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis/sliding_vecs/{window_size}_{step_size}/perm/PV_perm_{setting['vec_mode']}_{monkey}_{norm_mode}.png"
+                save_path_tv=f"/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis/sliding_vecs/perm/TV_perm_{setting['vec_mode']}_{monkey}_{norm_mode}.png"
+            else:
+                save_path_pv=f"/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis/no-window/vecs/perm/PV_perm_{setting['vec_mode']}_{monkey}_{norm_mode}.png"
+                save_path_tv=f"/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis/no-window/vecs/perm/TV_perm_{setting['vec_mode']}_{monkey}_{norm_mode}.png"
+        
             correct_and_plot_vector_analysis(
                 pv_results,
                 rois=("V1", "V4", "IT"),
                 monkey_ID=monkey,
-                save_path=f"/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis/sliding_vecs/{window_size}_{step_size}/perm/PV_perm_{setting['vec_mode']}_{monkey}_{norm_mode}.png",
-                # save_path=f"/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis/no-window/vecs/perm/PV_perm_{setting['vec_mode']}_{monkey}_{norm_mode}.png",
+                save_path=save_path_pv,
                 mode=setting['vec_mode'],
                 vec_type='PV',
                 exclude_set=[],
@@ -160,8 +175,7 @@ if __name__ == "__main__":
                 tv_results,
                 rois=("V1", "V4", "IT"),
                 monkey_ID=monkey,
-                save_path=f"/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis/sliding_vecs/perm/TV_perm_{setting['vec_mode']}_{monkey}_{norm_mode}.png",
-                # save_path=f"/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis/no-window/vecs/perm/TV_perm_{setting['vec_mode']}_{monkey}_{norm_mode}.png",
+                save_path=save_path_tv,
                 mode=setting['vec_mode'],
                 vec_type='TV',
                 exclude_set=[],
@@ -170,8 +184,11 @@ if __name__ == "__main__":
                 norm_mode=norm_mode
             )
     
-    out_pkl = f'/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis/sliding_vecs/analyzed_vec_sum_{window_size}_{step_size}_FN.pkl'
-    # out_pkl = f'/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis/no-window/vecs/analyzed_vec_sum_FN.pkl'
+    if window_mode:
+        out_pkl = f'/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis/sliding_vecs/analyzed_vec_sum_{window_size}_{step_size}_N.pkl'
+    else:
+        out_pkl = f'/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis/no-window/vecs/analyzed_vec_sum_FN.pkl'
+    
     with open(out_pkl, 'wb') as f:
         pickle.dump(analyzed_vec_sums, f)
     logger.info(f"Saved analyzed_vec_sum to {out_pkl}")

@@ -63,7 +63,7 @@ def _upper_triangle_excluding_diag(mat: np.ndarray) -> np.ndarray:
     iu = np.triu_indices(mat.shape[0], k=1)
     return mat[iu]
 
-def compute_rdm_stability(
+def compute_and_compare_rdm(
     roi_data_masked: np.ndarray, 
     rdm_metric: str = "Pearson", 
     rdm_compare_mode: str = "Spearman"
@@ -138,7 +138,7 @@ def permutation_test_on_rdm(
         gen = np.random.default_rng(rng)
 
     if sim_mat is None:
-        _, _, _, sim_mat, _ = compute_rdm_stability(
+        _, _, _, sim_mat, _ = compute_and_compare_rdm(
             roi_data_masked, 
             rdm_metric=rdm_metric,       # The metric used to build the RDMs
             rdm_compare_mode=rdm_compare_mode # The metric used to compare the RDMs

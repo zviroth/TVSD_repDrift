@@ -42,26 +42,34 @@ def _build_pv_tuning_matrices(roi_data_masked, corr_mode):
     tuning_mat = np.full((n_reps, n_reps), np.nan, dtype=float)
 
     for i in range(n_reps):
-        A = roi_data_masked[:, i, :]  # (images, neurons)
+        A = roi_data_masked[:, i, :]  # (images, rep i, neurons)
         for j in range(i, n_reps):
-            B = roi_data_masked[:, j, :]  # (images, neurons)
+            B = roi_data_masked[:, j, :]  # (images, rep j, neurons)
 
             pv_vals = []
             for img_idx in range(n_images):
+                #calculate Pearson correlation among PVs from different repetitions, for the same image idx
                 rho = _pairwise_corr(A[img_idx, :], B[img_idx, :], corr_mode)
                 if np.isfinite(rho):
                     pv_vals.append(rho)
+
+            #average across images for the same pair of repetitions
             pv_ij = np.nanmean(pv_vals) if len(pv_vals) > 0 else np.nan
 
             tuning_vals = []
             for neuron_idx in range(n_neurons):
+                #calculate Pearson correlation among TV from different repetitions, for the same neuron idx
                 rho = _pairwise_corr(A[:, neuron_idx], B[:, neuron_idx], corr_mode)
                 if np.isfinite(rho):
                     tuning_vals.append(rho)
+            
+            #average across electrodes for the same pair of repetititons
             tuning_ij = np.nanmean(tuning_vals) if len(tuning_vals) > 0 else np.nan
 
+            #register for repetition pair index, do the same with all repetition idx pairs
             pv_mat[i, j] = pv_mat[j, i] = pv_ij
             tuning_mat[i, j] = tuning_mat[j, i] = tuning_ij
+    
     return pv_mat, tuning_mat
 
 
@@ -93,47 +101,40 @@ def _print_progress(prefix, current, total, width=28):
         print("", file=sys.stdout, flush=True)
 
 
-def permutation_test_on_slope(
-    roi_data_masked,
+def compute_and_perm_test_vecs(
+    roi_data_masked=None,
     corr_mode="Pearson",
     n_permutations=1000,
     rng=None,
     show_progress=True,
     stat_mode="slope",
+    pv_mat_pre=None,
+    tuning_mat_pre=None,
 ):
     """
     Mantel-style permutation test.
-    1) Build frozen neural similarity matrices (PV and tuning) over repetitions.
-    2) Build time-gap matrix (N x N).
-    3) Permute time-gap matrix by same row/col order each run.
-    4) Use upper-triangle pairs (excluding diagonal) to compute slope.
-    5) Compare null slopes to true slope (left-tailed p-value).
-    
-    Args:
-        roi_data_masked: array (n_images, n_reps, n_neurons)
-        corr_mode: 'Pearson' or 'Spearman' for correlation computation
-        n_permutations: number of permutations (default 1000)
-        rng: optional seed or np.random.Generator
-        show_progress: whether to print permutation progress bar
-    
-    Returns:
-        pv_stat, pv_p, pv_perm_stats, tuning_stat, tuning_p, tuning_perm_stats
+    Accepts EITHER raw roi_data_masked OR precomputed pv_mat/tuning_mat.
     """
-    if roi_data_masked.ndim != 3:
-        raise ValueError(
-            f"roi_data_masked must be 3D (n_images, n_reps, n_neurons), got {roi_data_masked.shape}"
-        )
-    _, n_reps, _ = roi_data_masked.shape
-
     if isinstance(rng, np.random.Generator):
         gen = rng
     else:
         gen = np.random.default_rng(rng)
 
-    # observed (unshuffled): frozen neural matrices
-    pv_mat, tuning_mat = _build_pv_tuning_matrices(roi_data_masked, corr_mode=corr_mode)
+    # 1. Use precomputed matrices if provided, otherwise build them
+    if pv_mat_pre is not None and tuning_mat_pre is not None:
+        pv_mat = pv_mat_pre
+        tuning_mat = tuning_mat_pre
+        n_reps = pv_mat.shape[0]
+    else:
+        if roi_data_masked is None or roi_data_masked.ndim != 3:
+            raise ValueError("Must provide either valid 3D roi_data_masked OR precomputed matrices.")
+        _, n_reps, _ = roi_data_masked.shape
+        pv_mat, tuning_mat = _build_pv_tuning_matrices(roi_data_masked, corr_mode=corr_mode)
+        #both: (reps, reps) -> (30, 30)
+
     gap_mat = _time_gap_matrix(n_reps)
     stat_mode_l = str(stat_mode).strip().lower()
+    
     if stat_mode_l == "slope":
         pv_stat = _slope_from_matrices(pv_mat, gap_mat)
         tuning_stat = _slope_from_matrices(tuning_mat, gap_mat)
@@ -156,10 +157,12 @@ def permutation_test_on_slope(
 
     pv_perm_stats = []
     tuning_perm_stats = []
-    update_every = max(1, n_permutations // 5)  # ~0.5% update frequency
+    update_every = max(1, n_permutations // 5) 
+    
     for i in range(1, n_permutations + 1):
         perm = gen.permutation(n_reps)
-        gap_perm = gap_mat[np.ix_(perm, perm)]  # same permutation on rows + cols
+        gap_perm = gap_mat[np.ix_(perm, perm)] 
+        
         if stat_mode_l == "slope":
             pv_s = _slope_from_matrices(pv_mat, gap_perm)
             tu_s = _slope_from_matrices(tuning_mat, gap_perm)
@@ -174,28 +177,31 @@ def permutation_test_on_slope(
                 _upper_triangle_excluding_diag(tuning_mat),
                 mode=stat_mode_l,
             )
+            
         if np.isfinite(pv_s):
             pv_perm_stats.append(pv_s)
         if np.isfinite(tu_s):
             tuning_perm_stats.append(tu_s)
+            
         if show_progress and (i % update_every == 0 or i == n_permutations):
             _print_progress("Permutation", i, n_permutations)
 
     pv_perm_stats = np.asarray(pv_perm_stats, dtype=float)
     tuning_perm_stats = np.asarray(tuning_perm_stats, dtype=float)
 
+    # PV and TV are left-tailed tests (we expect correlation to go down over time)
     if pv_perm_stats.size > 0:
         k_pv = np.sum(pv_perm_stats <= pv_stat)
-        B_pv = pv_perm_stats.size
-        pv_p = (k_pv + 1) / (B_pv + 1)
+        pv_p = (k_pv + 1) / (pv_perm_stats.size + 1)
     else:
-        pv_p = np.nan
+        print("Warning: No valid tuning permutation statistics were computed.", file=sys.stderr)
+        exit()
 
     if tuning_perm_stats.size > 0:
         k_tuning = np.sum(tuning_perm_stats <= tuning_stat)
-        B_tuning = tuning_perm_stats.size
-        tuning_p = (k_tuning + 1) / (B_tuning + 1)
+        tuning_p = (k_tuning + 1) / (tuning_perm_stats.size + 1)
     else:
-        tuning_p = np.nan
+        print("Warning: No valid tuning permutation statistics were computed.", file=sys.stderr)
+        exit()
     
     return float(pv_stat), float(pv_p), pv_perm_stats, float(tuning_stat), float(tuning_p), tuning_perm_stats

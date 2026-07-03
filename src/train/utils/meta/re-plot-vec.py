@@ -5,7 +5,7 @@ import os
 from collections import defaultdict
 
 # --- Configuration ---
-PKL_PATH = '/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis/sliding_vecs/analyzed_vec_sum_30_10_FN.pkl'
+PKL_PATH = '/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis/sliding_vecs/analyzed_vec_sum_30_10_F.pkl'
 SAVE_DIR = '/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis/sliding_vecs/combined_plots'
 os.makedirs(SAVE_DIR, exist_ok=True)
 
@@ -81,6 +81,9 @@ def plot_combined_monkeys():
     structured_data = load_and_restructure_data(PKL_PATH)
 
     for setting_key, vec_types in structured_data.items():
+        # --- FIX: Extract metric early so it can be used for the Y-axis label ---
+        mode, metric = setting_key.split('_')
+        
         for vec_type, rois_data in vec_types.items():
             
             # --- THIS CREATES ONE FIGURE PER METRIC ---
@@ -125,24 +128,34 @@ def plot_combined_monkeys():
                 ax.set_xlabel('Window Start Time (ms)', fontsize=12)
                 ax.grid(True, linestyle='--', alpha=0.5)
                 
+                # --- Add Red Dashed Line & Label ---
+                ax.axvline(x=100, color='red', linestyle='--', linewidth=1.5, alpha=0.8, zorder=1)
+                ax.text(85, 0.2, 'stim onset', color='red', transform=ax.get_xaxis_transform(),
+                        ha='left', va='bottom', fontsize=11, fontweight='bold', rotation=90)
+                
                 # Expand the top of the Y-axis so the asterisks don't crash into the lines
                 y_min, y_max = ax.get_ylim()
-                ax.set_ylim(y_min, y_max + 0.3 * (y_max - y_min)) 
+                ax.set_ylim(y_min, y_max + 0.1)
                 
-            axes[0].set_ylabel(f'Raw {vec_type} Pairwise Similarity', fontsize=12)
-            axes[0].legend(loc='lower right', fontsize=11)
+            # Dynamic Y-Axis Label (e.g., "Pearson Correlation")
+            axes[0].set_ylabel(f'{metric} Correlation', fontsize=12)
             
-            # Add Significance Ribbon
+            # --- 1. Asterisk Ribbon (Shifted to the left at x=0.42) ---
             ribbon_text = "* p < 0.05   |   ** p < 0.01   |   *** p < 0.001"
-            fig.text(0.5, -0.05, ribbon_text, ha='center', va='center', fontsize=13, 
+            fig.text(0.35, -0.05, ribbon_text, ha='center', va='center', fontsize=13, 
                      bbox=dict(boxstyle="round,pad=0.4", facecolor="white", edgecolor="gray", alpha=0.8))
             
+            # --- 2. Global Legend (Placed next to it on the right at x=0.62) ---
+            handles, labels = axes[0].get_legend_handles_labels()
+            fig.legend(handles, labels, loc='center', bbox_to_anchor=(0.62, -0.05), ncol=2, 
+                       fontsize=13, frameon=True, edgecolor="gray", borderpad=0.5)
+            
             # Format and save the SINGLE figure
-            mode, metric = setting_key.split('_')
             fig.suptitle(f"Combined {vec_type} Stability Over Time (F & N)\n(Mode: {mode} | Metric: {metric})", 
                          fontsize=16, fontweight='bold', y=1.05)
             
-            save_path = os.path.join(SAVE_DIR, f"Combined_{vec_type}_{setting_key}.png")
+            plt.subplots_adjust(wspace=0.05)
+            save_path = os.path.join(SAVE_DIR, f"Combined_{vec_type}_{setting_key}_N.png")
             plt.savefig(save_path, bbox_inches='tight', dpi=300)
             plt.close(fig)
             print(f"Saved SINGLE combined figure: {save_path}")

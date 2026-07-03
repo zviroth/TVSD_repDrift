@@ -93,6 +93,9 @@ def plot_gapwise_monkeys():
         return
 
     for setting_key, vec_types in structured_data.items():
+        # Split the key to extract the metric for dynamic labeling
+        mode, metric = setting_key.split('_')
+        
         for vec_type, rois_data in vec_types.items():
             
             fig, axes = plt.subplots(1, 3, figsize=(18, 5), sharey=True)
@@ -130,12 +133,13 @@ def plot_gapwise_monkeys():
                 ax.grid(True, linestyle='--', alpha=0.5)
                 
                 # Fixed Y-axis limits since PV/TV correlations are bounded [-1, 1]
-                ax.set_ylim(-0.1, 0.75) 
+                ax.set_ylim(0.35, 0.7) 
                 
                 # Add the legend directly inside each subplot (always lower left)
                 ax.legend(loc='lower left', fontsize=11, framealpha=0.9)
                 
-            axes[0].set_ylabel(f'Raw {vec_type} Correlation', fontsize=12)
+            # --- NEW: Dynamic Y-Axis Label using the specific metric ---
+            axes[0].set_ylabel(f'{metric} Correlation', fontsize=12)
             
             # Global Explainer Ribbon at the bottom
             fig.text(0.5, -0.05, "* p < 0.05   |   ** p < 0.01   |   *** p < 0.001", 
@@ -143,9 +147,11 @@ def plot_gapwise_monkeys():
                      bbox=dict(boxstyle="round,pad=0.4", facecolor="white", edgecolor="gray", alpha=0.8))
             
             # Global formatting
-            mode, metric = setting_key.split('_')
             fig.suptitle(f"Overall {vec_type} Stability Over Elapsed Time (F & N)\n(Mode: {mode} | Metric: {metric})", 
                          fontsize=16, fontweight='bold', y=1.05)
+            
+            # Pull subplots closely together
+            plt.subplots_adjust(wspace=0.05)
             
             save_path = os.path.join(SAVE_DIR, f"Combined_Gapwise_Shaded_{vec_type}_{setting_key}.png")
             plt.savefig(save_path, bbox_inches='tight', dpi=300)

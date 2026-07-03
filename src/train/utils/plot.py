@@ -14,23 +14,23 @@ except ImportError:
         from Spearman import compute_gapwise_correlation_from_repetitions, spearman_trend_test
 
 try:
-    from src.train.utils.multiple_testing import holm_bonferroni_correction
+    from MUA_analysis.src.train.utils.multiple_testing import holm_bonferroni_correction
 except ImportError:
     try:
         from .multiple_testing import holm_bonferroni_correction
     except ImportError:
-        from multiple_testing import holm_bonferroni_correction
+        from MUA_analysis.src.train.utils.multiple_testing import holm_bonferroni_correction
 
 try:
-    from src.train.utils.permutation import permutation_test_on_slope
+    from src.train.utils.permutation import compute_and_perm_test_vecs
 except ImportError:
     try:
-        from .permutation import permutation_test_on_slope
+        from .permutation import compute_and_perm_test_vecs
     except ImportError:
-        from permutation import permutation_test_on_slope
+        from permutation import compute_and_perm_test_vecs
 
 from src.train.utils.rdm import (
-    compute_rdm_stability,
+    compute_and_compare_rdm,
     permutation_test_on_rdm,
 )
 
@@ -71,7 +71,7 @@ def RDM_analysis(
             n_images, n_reps, n_neurons = roi_data_masked.shape
             
             
-            gaps, rdm_vals_by_gap, rdm_mean_by_gap, sim_mat, rdms = compute_rdm_stability(
+            gaps, rdm_vals_by_gap, rdm_mean_by_gap, sim_mat, rdms = compute_and_compare_rdm(
                 roi_data_masked, 
                 rdm_metric=rdm_metric,
                 rdm_compare_mode=rdm_compare_mode 
@@ -318,7 +318,7 @@ def PV_tuning_vec_analysis(
     roi_to_data_masked,
     manual_category,
     save_path,
-    mode="slope",
+    mode=None,
     vec_metric="Pearson",
     exclude=None,
     n_permutations=1000
@@ -351,25 +351,24 @@ def PV_tuning_vec_analysis(
         roi_data_masked = roi_to_data_masked[roi][keep_indices, :]
         n_images, n_reps, n_neurons = roi_data_masked.shape
 
-        gaps, pv_vals_by_gap, tuning_vals_by_gap, pv_mean_by_gap, tuning_mean_by_gap = (
+        gaps, pv_vals_by_gap, tuning_vals_by_gap, pv_mean_by_gap, tuning_mean_by_gap, pv_mat, tuning_mat = (
             compute_gapwise_correlation_from_repetitions(roi_data_masked, mode=vec_metric)
         )
+        
         analyzed_vec_sum[roi] = {
             'gaps': gaps,
             'pv_vals_by_gap': pv_vals_by_gap,
             'tuning_vals_by_gap': tuning_vals_by_gap,
             'pv_mean_by_gap': pv_mean_by_gap,
             'tuning_mean_by_gap': tuning_mean_by_gap,
+            'pv_mat': pv_mat,           # --- NEW: Add matrix to pickle
+            'tuning_mat': tuning_mat,   # --- NEW: Add matrix to pickle
             'meta': {'model': mode, 'vec_metric': vec_metric}
         }
 
-        gaps = gaps[1:]
-        pv_mean_by_gap = pv_mean_by_gap[1:]
-        tuning_mean_by_gap = tuning_mean_by_gap[1:]
-
         stat_mode = str(mode).strip()
-        pv_stat, pv_p, pv_perm, tuning_stat, tuning_p, tuning_perm = permutation_test_on_slope(
-            roi_data_masked,
+        pv_stat, pv_p, pv_perm, tuning_stat, tuning_p, tuning_perm = compute_and_perm_test_vecs(
+            roi_data_masked, #diagnoal, which gap=0 will be skipped inside
             corr_mode="Pearson", #correlation matric among PV and TV, not those values and time gaps
             n_permutations=n_permutations,
             stat_mode=stat_mode, #here the one used to test the relatinship between PV/TV and time gap
@@ -379,7 +378,13 @@ def PV_tuning_vec_analysis(
         stat_label_pv = f"Perm {stat_mode}={pv_stat:.3f}, p={pv_p:.3g}"
         stat_label_tuning = f"Perm {stat_mode}={tuning_stat:.3f}, p={tuning_p:.3g}"
 
-        for g in gaps: #gap 0 is removed already
+
+        #for plot remove gap 0
+        gaps = gaps[1:]
+        pv_mean_by_gap = pv_mean_by_gap[1:]
+        tuning_mean_by_gap = tuning_mean_by_gap[1:]
+
+        for g in gaps:
             pv_arr = np.asarray(pv_vals_by_gap[g], dtype=float)
             tu_arr = np.asarray(tuning_vals_by_gap[g], dtype=float)
 

@@ -30,7 +30,7 @@ def compute_gapwise_correlation_from_repetitions(roi_data_masked: np.ndarray, mo
     mode: 'Spearman' or 'Pearson'
 
     Returns:
-        gaps, pv_vals_by_gap, tuning_vals_by_gap, pv_mean_by_gap, tuning_mean_by_gap
+        gaps, pv_vals_by_gap, tuning_vals_by_gap, pv_mean_by_gap, tuning_mean_by_gap, pv_mat, tuning_mat
     """
     if roi_data_masked.ndim != 3:
         raise ValueError(
@@ -40,6 +40,10 @@ def compute_gapwise_correlation_from_repetitions(roi_data_masked: np.ndarray, mo
     n_images, n_reps, n_neurons = roi_data_masked.shape
     pv_vals_by_gap = {gap: [] for gap in range(n_reps)}
     tuning_vals_by_gap = {gap: [] for gap in range(n_reps)}
+    
+    # --- NEW: Initialize the full matrices ---
+    pv_mat = np.full((n_reps, n_reps), np.nan)
+    tuning_mat = np.full((n_reps, n_reps), np.nan)
 
     for gap in range(n_reps):
         for start in range(0, n_reps - gap):
@@ -53,7 +57,11 @@ def compute_gapwise_correlation_from_repetitions(roi_data_masked: np.ndarray, mo
                 rho = _pairwise_corr(A[img_idx, :], B[img_idx, :], mode=mode)
                 if np.isfinite(rho):
                     pv_per_image.append(rho)
-            pv_vals_by_gap[gap].append(np.nanmean(pv_per_image) if len(pv_per_image) > 0 else np.nan)
+            
+            # --- NEW: Save to matrix ---
+            pv_ij = np.nanmean(pv_per_image) if len(pv_per_image) > 0 else np.nan
+            pv_vals_by_gap[gap].append(pv_ij)
+            pv_mat[start, end] = pv_mat[end, start] = pv_ij
 
             # Tuning correlation: per neuron, across images
             tuning_per_neuron = []
@@ -61,14 +69,17 @@ def compute_gapwise_correlation_from_repetitions(roi_data_masked: np.ndarray, mo
                 rho = _pairwise_corr(A[:, neuron_idx], B[:, neuron_idx], mode=mode)
                 if np.isfinite(rho):
                     tuning_per_neuron.append(rho)
-            tuning_vals_by_gap[gap].append(
-                np.nanmean(tuning_per_neuron) if len(tuning_per_neuron) > 0 else np.nan
-            )
+                    
+            # --- NEW: Save to matrix ---
+            tuning_ij = np.nanmean(tuning_per_neuron) if len(tuning_per_neuron) > 0 else np.nan
+            tuning_vals_by_gap[gap].append(tuning_ij)
+            tuning_mat[start, end] = tuning_mat[end, start] = tuning_ij
 
     gaps = list(range(n_reps))
     pv_mean_by_gap = [np.nanmean(pv_vals_by_gap[g]) for g in gaps]
     tuning_mean_by_gap = [np.nanmean(tuning_vals_by_gap[g]) for g in gaps]
-    return gaps, pv_vals_by_gap, tuning_vals_by_gap, pv_mean_by_gap, tuning_mean_by_gap
+    
+    return gaps, pv_vals_by_gap, tuning_vals_by_gap, pv_mean_by_gap, tuning_mean_by_gap, pv_mat, tuning_mat
 
 
 def spearman_trend_test(gaps, values):

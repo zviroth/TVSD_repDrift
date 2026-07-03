@@ -14,9 +14,9 @@ COLORS = {'F': '#1f77b4', 'N': '#ff7f0e'}  # Blue for F, Orange for N
 
 MANUAL_Y_LIMITS = {
     ("euclidean", "Pearson", "Spearman"): (0, 30),
-    ("Spearman", "Pearson", "Spearman"): (-0.1, 1.0),
-    ("euclidean", "euclidean", "Spearman"): (0, 300),
-    ("Spearman", "euclidean", "Spearman"): (-0.1, 1.0)
+    ("Spearman", "Pearson", "Spearman"): (0.3, 0.8),
+    ("euclidean", "euclidean", "Spearman"): (30, 230),
+    ("Spearman", "euclidean", "Spearman"): (0.3, 0.8)
 }
 
 def get_asterisks(p_val):
@@ -129,7 +129,9 @@ def plot_gapwise_monkeys():
             # Add the legend directly inside each subplot (since asterisks vary by ROI)
             ax.legend(loc='lower left', fontsize=11, framealpha=0.9)
             
-        axes[0].set_ylabel('RDM Pairwise Compare Metric', fontsize=12)
+        # --- NEW: Dynamic Y-Axis Label ---
+        y_label = 'Euclidean Distance' if is_euclidean else f'{compare} Correlation'
+        axes[0].set_ylabel(y_label, fontsize=12)
         
         # Global Explainer Ribbon at the bottom
         fig.text(0.5, -0.05, "* p < 0.05   |   ** p < 0.01   |   *** p < 0.001", 

@@ -97,12 +97,16 @@ if __name__ == "__main__":
 
     for setting in rdm_settings:
         logger.info(f"Processing setting: mode={setting.keys}")
-        for monkey, norm_mode in [('F', 'per-rep'), ('N', 'per-rep')]:
+        # for monkey, norm_mode in [('F', 'per-rep'), ('N', 'per-rep')]:
+        for monkey, norm_mode in [('F', 'per-image'), ('N', 'per-image')]:
 
-            processed_data_path = f"/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/test_data/monkey_{monkey}/sliding_window_mua_monkey_{monkey}_{norm_mode}_{window_size}_{step_size}.pkl"
+            # processed_data_path = f"/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/test_data/monkey_{monkey}/sliding_window_mua_monkey_{monkey}_{norm_mode}_{window_size}_{step_size}.pkl"
+            processed_data_path = f"/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/test_data/monkey_{monkey}/full_sliding_window_mua_monkey_{monkey}_{norm_mode}_{window_size}_{step_size}.pkl"
+            
             # processed_data_path = f"/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/test_data/monkey_{monkey}/original_mua_monkey_{monkey}_{norm_mode}.pkl"
 
-            #Dummy: # processed_data_path = "/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/test_data/monkey_F/sliding_windo_dummy_30_10.pkl"
+            #Dummy: 
+            # processed_data_path = "/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/test_data/monkey_F/full_sliding_window_DUMMY_30_10.pkl"
             
             
             manual_category = [item['manual_category'] for item in stim_imgs["test_imgs"]]
@@ -154,7 +158,7 @@ if __name__ == "__main__":
                 norm_mode=norm_mode,
                )   
     
-    out_pkl = f'/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis/sliding_rdm/analyzed_rdm_sum_{window_size}_{step_size}_FN.pkl'
+    out_pkl = f'/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis/sliding_rdm/analyzed_rdm_sum_per_image_{window_size}_{step_size}_FN.pkl'
     # out_pkl = f'/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis/no-window/rdm/analyzed_rdm_sum_FN.pkl'
     os.makedirs(os.path.dirname(out_pkl), exist_ok=True)
     with open(out_pkl, 'wb') as f:
