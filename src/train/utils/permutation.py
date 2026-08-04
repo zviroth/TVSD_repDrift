@@ -110,6 +110,7 @@ def compute_and_perm_test_vecs(
     stat_mode="slope",
     pv_mat_pre=None,
     tuning_mat_pre=None,
+    return_null_lines=False, # <-- NEW ARGUMENT
 ):
     """
     Mantel-style permutation test.
@@ -130,7 +131,6 @@ def compute_and_perm_test_vecs(
             raise ValueError("Must provide either valid 3D roi_data_masked OR precomputed matrices.")
         _, n_reps, _ = roi_data_masked.shape
         pv_mat, tuning_mat = _build_pv_tuning_matrices(roi_data_masked, corr_mode=corr_mode)
-        #both: (reps, reps) -> (30, 30)
 
     gap_mat = _time_gap_matrix(n_reps)
     stat_mode_l = str(stat_mode).strip().lower()
@@ -153,10 +153,13 @@ def compute_and_perm_test_vecs(
         raise ValueError(f"stat_mode must be 'slope', 'Pearson', or 'Spearman', got {stat_mode}")
 
     if np.isnan(pv_stat) or np.isnan(tuning_stat):
-        return np.nan, np.nan, np.array([]), np.nan, np.nan, np.array([])
+        return np.nan, np.nan, np.array([]), np.nan, np.nan, np.array([]), [], []
 
     pv_perm_stats = []
     tuning_perm_stats = []
+    pv_null_lines = []     # <-- NEW LIST
+    tuning_null_lines = [] # <-- NEW LIST
+    
     update_every = max(1, n_permutations // 5) 
     
     for i in range(1, n_permutations + 1):
@@ -183,13 +186,25 @@ def compute_and_perm_test_vecs(
         if np.isfinite(tu_s):
             tuning_perm_stats.append(tu_s)
             
+        # --- NEW: Extract the exact lines used for this permutation ---
+        if return_null_lines:
+            mask_upper = np.triu_indices(n_reps, k=1)
+            gap_upper = gap_perm[mask_upper]
+            pv_upper = pv_mat[mask_upper]
+            tu_upper = tuning_mat[mask_upper]
+            
+            # Calculate the mean correlation for each permuted gap (1 to 29)
+            pv_line = [np.nanmean(pv_upper[gap_upper == g]) for g in range(1, n_reps)]
+            tu_line = [np.nanmean(tu_upper[gap_upper == g]) for g in range(1, n_reps)]
+            pv_null_lines.append(pv_line)
+            tuning_null_lines.append(tu_line)
+            
         if show_progress and (i % update_every == 0 or i == n_permutations):
             _print_progress("Permutation", i, n_permutations)
 
     pv_perm_stats = np.asarray(pv_perm_stats, dtype=float)
     tuning_perm_stats = np.asarray(tuning_perm_stats, dtype=float)
 
-    # PV and TV are left-tailed tests (we expect correlation to go down over time)
     if pv_perm_stats.size > 0:
         k_pv = np.sum(pv_perm_stats <= pv_stat)
         pv_p = (k_pv + 1) / (pv_perm_stats.size + 1)
@@ -204,4 +219,5 @@ def compute_and_perm_test_vecs(
         print("Warning: No valid tuning permutation statistics were computed.", file=sys.stderr)
         exit()
     
-    return float(pv_stat), float(pv_p), pv_perm_stats, float(tuning_stat), float(tuning_p), tuning_perm_stats
+    # --- NEW: Return 8 variables now ---
+    return float(pv_stat), float(pv_p), pv_perm_stats, float(tuning_stat), float(tuning_p), tuning_perm_stats, np.array(pv_null_lines), np.array(tuning_null_lines)

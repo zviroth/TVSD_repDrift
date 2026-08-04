@@ -361,58 +361,69 @@ def PV_tuning_vec_analysis(
             'tuning_vals_by_gap': tuning_vals_by_gap,
             'pv_mean_by_gap': pv_mean_by_gap,
             'tuning_mean_by_gap': tuning_mean_by_gap,
-            'pv_mat': pv_mat,           # --- NEW: Add matrix to pickle
-            'tuning_mat': tuning_mat,   # --- NEW: Add matrix to pickle
+            'pv_mat': pv_mat,
+            'tuning_mat': tuning_mat,
             'meta': {'model': mode, 'vec_metric': vec_metric}
         }
 
         stat_mode = str(mode).strip()
-        pv_stat, pv_p, pv_perm, tuning_stat, tuning_p, tuning_perm = compute_and_perm_test_vecs(
-            roi_data_masked, #diagnoal, which gap=0 will be skipped inside
-            corr_mode="Pearson", #correlation matric among PV and TV, not those values and time gaps
+        pv_stat, pv_p, pv_perm, tuning_stat, tuning_p, tuning_perm, pv_null_lines, tuning_null_lines = compute_and_perm_test_vecs(
+            roi_data_masked, 
+            corr_mode="Pearson", 
             n_permutations=n_permutations,
-            stat_mode=stat_mode, #here the one used to test the relatinship between PV/TV and time gap
+            stat_mode=stat_mode, 
+            return_null_lines=True
         )
+        
         trend_tests_pv.append((roi, "PV", pv_stat, pv_p, pv_perm))
         trend_tests_tv.append((roi, "Tuning", tuning_stat, tuning_p, tuning_perm))
         stat_label_pv = f"Perm {stat_mode}={pv_stat:.3f}, p={pv_p:.3g}"
         stat_label_tuning = f"Perm {stat_mode}={tuning_stat:.3f}, p={tuning_p:.3g}"
 
-
-        #for plot remove gap 0
+        # for plot remove gap 0
         gaps = gaps[1:]
         pv_mean_by_gap = pv_mean_by_gap[1:]
         tuning_mean_by_gap = tuning_mean_by_gap[1:]
 
-        for g in gaps:
+        n_lines_to_plot = min(100, len(pv_null_lines))
+        for idx in range(n_lines_to_plot):
+            lbl_pv = "Null trend samples" if idx == 0 else None
+            lbl_tv = "Null trend samples" if idx == 0 else None
+            ax_top.plot(gaps, pv_null_lines[idx], color="red", alpha=0.08, linewidth=1, zorder=1, label=lbl_pv)
+            ax_tuning.plot(gaps, tuning_null_lines[idx], color="red", alpha=0.08, linewidth=1, zorder=1, label=lbl_tv)
+
+        # Plot raw scatter dots
+        for g_idx, g in enumerate(gaps):
             pv_arr = np.asarray(pv_vals_by_gap[g], dtype=float)
             tu_arr = np.asarray(tuning_vals_by_gap[g], dtype=float)
 
             xj_pv = np.random.normal(g, 0.02, size=len(pv_arr))
             xj_tu_only = np.random.normal(g, 0.02, size=len(tu_arr))
-            ax_top.scatter(xj_pv, pv_arr, alpha=0.18, color="tab:blue", s=20)
-            ax_tuning.scatter(xj_tu_only, tu_arr, alpha=0.22, color="gray", s=22)
+            ax_top.scatter(xj_pv, pv_arr, alpha=0.18, color="tab:blue", s=20, zorder=2)
+            ax_tuning.scatter(xj_tu_only, tu_arr, alpha=0.22, color="gray", s=22, zorder=2)
 
-        ax_top.plot(gaps, pv_mean_by_gap, "o-", color="tab:blue", linewidth=2, markersize=6, label="PV mean")
+        # Plot the bold observed mean lines on top (zorder=3)
+        ax_top.plot(gaps, pv_mean_by_gap, "o-", color="blue", linewidth=2.5, markersize=6, label="Observed PV mean", zorder=3)
         ax_top.set_title(f"{roi} PV | imgs={n_images}, reps={n_reps}, neurons={n_neurons}")
         if r_idx == 0:
             ax_top.set_ylabel("PV Correlation")
-        ax_top.set_ylim(0.0, 0.7)
+        ax_top.set_ylim(0.0, 0.4)
         ax_top.grid(alpha=0.2)
         ax_top.text(0.98, 0.05, stat_label_pv, transform=ax_top.transAxes, ha='right', va='bottom',
                     fontsize=8, bbox=dict(boxstyle='round', facecolor='wheat', alpha=0.3))
-        ax_top.legend(frameon=False, fontsize=9)
+        ax_top.legend(frameon=True, framealpha=0.8, fontsize=9, loc="upper right")
 
-        ax_tuning.plot(gaps, tuning_mean_by_gap, "o-", color="tab:orange", linewidth=2.2, markersize=6, label="Tuning mean")
+        # Plot the bold observed tuning mean lines on top (zorder=3)
+        ax_tuning.plot(gaps, tuning_mean_by_gap, "o-", color="darkorange", linewidth=2.5, markersize=6, label="Observed Tuning mean", zorder=3)
         ax_tuning.set_title(f"{roi} Tuning | imgs={n_images}, reps={n_reps}, neurons={n_neurons}")
         ax_tuning.set_xlabel("Repetition Gap")
         if r_idx == 0:
             ax_tuning.set_ylabel("Tuning Correlation")
-        ax_tuning.set_ylim(0.0, 0.7)
+        ax_tuning.set_ylim(-0.1, 0.1)
         ax_tuning.grid(alpha=0.2)
         ax_tuning.text(0.98, 0.05, stat_label_tuning, transform=ax_tuning.transAxes, ha='right', va='bottom',
                        fontsize=8, bbox=dict(boxstyle='round', facecolor='wheat', alpha=0.3))
-        ax_tuning.legend(frameon=False, fontsize=9)
+        ax_tuning.legend(frameon=True, framealpha=0.8, fontsize=9, loc="upper right")
 
     fig.suptitle(
             f"{mode} stability test - PV vs Tuning over elapsed time - Monkey {monkey_ID} "
