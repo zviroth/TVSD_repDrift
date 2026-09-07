@@ -6,14 +6,33 @@ from collections import defaultdict
 try:
     from src.train.dataset.load_mat import load_mat_file
 except ImportError:
-    from load_mat import load_mat_file
+    try:
+        from MUA_analysis.src.train.dataset.load_mat import load_mat_file
+    except ImportError:
+        from load_mat import load_mat_file
 
-from src.train.utils.plot import (
+try:
+    from MUA_analysis.src.RD_analysis.vec import (
         _plot_correlation_analysis,
         PV_tuning_vec_analysis,
+        correct_and_plot_vector_analysis,
+    )
+except ImportError:
+    from src.RD_analysis.vec import (
+        _plot_correlation_analysis,
+        PV_tuning_vec_analysis,
+        correct_and_plot_vector_analysis,
+    )
+
+try:
+    from MUA_analysis.src.RD_analysis.rdm import (
         RDM_analysis,
         correct_and_plot_rdm_analysis,
-        correct_and_plot_vector_analysis,
+    )
+except ImportError:
+    from src.RD_analysis.rdm import (
+        RDM_analysis,
+        correct_and_plot_rdm_analysis,
     )
 
 import logging
@@ -65,57 +84,70 @@ def analyze_fluctuations(monkey_ID, ROI=None, reliab_threshold=0.3, data_path=No
         # _plot_correlation_analysis(
         #     ROI_data_masked,
         #     f"{monkey_ID} {ROI}",
-        #     f"/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis/correlation_analysis_{monkey_ID}_{ROI}.png"
+        #     f"/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis_validated/correlation_analysis_{monkey_ID}_{ROI}.png"
         # )
 
     return preprocessed_out
 
 
 if __name__ == "__main__":
+    import argparse
 
-    # /Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/test_data/monkey_F/custom_window_mua_monkey_F.pkl
-    stim_imgs = load_mat_file("/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/TVSD/stim_imgs_info.mat")
-    
+    pre_parser = argparse.ArgumentParser(add_help=False)
+    pre_parser.add_argument(
+        "--config",
+        default=os.path.join(os.path.dirname(__file__), "configs", "analysis_rdm_modes.toml"),
+        help="Path to the mode-config TOML file.",
+    )
+    pre_args, _ = pre_parser.parse_known_args()
+
+    full_cfg = toml.load(pre_args.config)
+    valid_modes = [k for k in full_cfg.keys() if k not in ("global", "rdm_settings")]
+
+    parser = argparse.ArgumentParser(
+        description="Run the RDM stability analysis pipeline.",
+        parents=[pre_parser],
+    )
+    parser.add_argument(
+        "--mode", required=True, choices=valid_modes,
+        help="Which data-mode profile to run (a top-level key in --config).",
+    )
+    args = parser.parse_args()
+
+    global_cfg = full_cfg["global"]
+    rdm_settings = full_cfg["rdm_settings"]
+    mode_cfg = full_cfg[args.mode]
+
+    stim_imgs = load_mat_file(global_cfg["stim_imgs_path"])
+
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
         force=True,
     )
-    
-    rdm_settings = [
-                    {"rdm_compare_mode": "euclidean", "rdm_metric": "Pearson", 'rdm_mode': 'Spearman'}, 
-                    {"rdm_compare_mode": "Spearman", "rdm_metric": "Pearson", 'rdm_mode': 'Spearman'},
-                    {"rdm_compare_mode": "euclidean", "rdm_metric": "euclidean", 'rdm_mode': 'Spearman'},
-                    {"rdm_compare_mode": "Spearman", "rdm_metric": "euclidean", 'rdm_mode': 'Spearman'}
-                    ]
-    
+
     analyzed_vec_sums = []
     analyzed_rdm_sums = []
     all_processed_data = defaultdict(dict)
-    window_size = 30
-    step_size = 10
+    window_size = mode_cfg["window_size"]
+    step_size = mode_cfg["step_size"]
 
     for setting in rdm_settings:
         logger.info(f"Processing setting: mode={setting.keys}")
-        # for monkey, norm_mode in [('F', 'per-rep'), ('N', 'per-rep')]:
-        for monkey, norm_mode in [('F', 'per-image'), ('N', 'per-image')]:
+        for monkey, norm_mode in mode_cfg["monkeys"]:
 
-            # processed_data_path = f"/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/test_data/monkey_{monkey}/sliding_window_mua_monkey_{monkey}_{norm_mode}_{window_size}_{step_size}.pkl"
-            processed_data_path = f"/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/test_data/monkey_{monkey}/full_sliding_window_mua_monkey_{monkey}_{norm_mode}_{window_size}_{step_size}.pkl"
-            
-            # processed_data_path = f"/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/test_data/monkey_{monkey}/original_mua_monkey_{monkey}_{norm_mode}.pkl"
+            processed_data_path = mode_cfg["processed_data_path"].format(
+                monkey=monkey, norm_mode=norm_mode, window_size=window_size, step_size=step_size,
+            )
 
-            #Dummy: 
-            # processed_data_path = "/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/test_data/monkey_F/full_sliding_window_DUMMY_30_10.pkl"
-            
-            
             manual_category = [item['manual_category'] for item in stim_imgs["test_imgs"]]
-            for roi in ['V1', 'V4', 'IT']:
+            for roi in global_cfg["rois"]:
                 processed_data = analyze_fluctuations( #-> it returns the list. for single analysis, (1,) shaped list
                     monkey,
                     ROI=roi,
-                    reliab_threshold=0.3,
-                    data_path=processed_data_path
+                    reliab_threshold=global_cfg["reliab_threshold"],
+                    data_path=processed_data_path,
+                    toml_path=global_cfg["channel_map_toml_path"],
                 )
                 for window_id, data in enumerate(processed_data): #data: (100, 30, 157)
                     if monkey not in all_processed_data[window_id]:
@@ -130,11 +162,16 @@ if __name__ == "__main__":
                 print(f"[debug] - window_id: {window_id}, keys: {data[monkey].keys(), data.keys()}, data: {np.array(data[monkey]['V1']).shape}")
                 #window_id: 0, keys: (dict_keys(['V1', 'V4', 'IT']), dict_keys(['F'])), data: (100, 30, 332)
                 
+                save_path = mode_cfg["save_path"].format(
+                    monkey=monkey, norm_mode=norm_mode, window_size=window_size, step_size=step_size,
+                    window_id=window_id, rdm_metric=setting["rdm_metric"],
+                    rdm_compare_mode=setting["rdm_compare_mode"], rdm_mode=setting["rdm_mode"],
+                )
+
                 rdm_stats, analyzed_rdm_sum = RDM_analysis(
                     monkey_to_roi_data_masked=data,
-                    save_path=f"/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis/sliding_rdm/{window_size}_{step_size}/rdm_{monkey}_{norm_mode}_window{window_id}_{setting['rdm_metric']}_{setting['rdm_compare_mode']}_{setting['rdm_mode']}.png",
-                    # save_path=f"/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis/no-window/rdm/{monkey}_{norm_mode}_window{window_id}_{setting['rdm_metric']}_{setting['rdm_compare_mode']}_{setting['rdm_mode']}.png",
-                    rois=('V1', 'V4', 'IT'),
+                    save_path=save_path,
+                    rois=tuple(global_cfg["rois"]),
                     monkey_order=(monkey), #it doesn't matter in current code
                     mode=setting['rdm_mode'], #-> between metric and all time gap
                     n_permutations=1000,
@@ -145,21 +182,24 @@ if __name__ == "__main__":
                 analyzed_rdm_sums.append({'result': rdm_stats, 'monkey': monkey, 'norm_mode': norm_mode, 'setting': setting, 'window_id': window_id, 'analyzed_rdm_sum': analyzed_rdm_sum})
 
             #3. conduct multiple statistical comparison correction and plot -> save only last window plot
+            perm_save_path = mode_cfg["perm_save_path"].format(
+                monkey=monkey, norm_mode=norm_mode, window_size=window_size, step_size=step_size,
+                window_id=window_id, rdm_metric=setting["rdm_metric"],
+                rdm_compare_mode=setting["rdm_compare_mode"], rdm_mode=setting["rdm_mode"],
+            )
             correct_and_plot_rdm_analysis(
-                rdm_results, 
-                save_path=f"/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis/sliding_rdm/{window_size}_{step_size}/perm/rdm_perm_{monkey}_{norm_mode}_window{window_id}_{setting['rdm_metric']}_{setting['rdm_compare_mode']}_{setting['rdm_mode']}.png", 
-                # save_path=f"/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis/no-window/rdm/perm/rdm_perm_{monkey}_{norm_mode}_window{window_id}_{setting['rdm_metric']}_{setting['rdm_compare_mode']}_{setting['rdm_mode']}.png",
-                mode=setting['rdm_mode'], 
-                monkey_order=(monkey), 
-                rois=("V1", "V4", "IT"),
+                rdm_results,
+                save_path=perm_save_path,
+                mode=setting['rdm_mode'],
+                monkey_order=(monkey),
+                rois=tuple(global_cfg["rois"]),
                 rdm_compare_mode=setting['rdm_compare_mode'], #To decide right-tail or left-tail: [euclidean, Spearman, Pearson]
-                multi_p_correction=False,
-                original_p_threshold=0.05,
+                multi_p_correction=global_cfg["multi_p_correction"],
+                original_p_threshold=global_cfg["original_p_threshold"],
                 norm_mode=norm_mode,
-               )   
-    
-    out_pkl = f'/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis/sliding_rdm/analyzed_rdm_sum_per_image_{window_size}_{step_size}_FN.pkl'
-    # out_pkl = f'/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis/no-window/rdm/analyzed_rdm_sum_FN.pkl'
+               )
+
+    out_pkl = mode_cfg["out_pkl"].format(window_size=window_size, step_size=step_size)
     os.makedirs(os.path.dirname(out_pkl), exist_ok=True)
     with open(out_pkl, 'wb') as f:
         pickle.dump(analyzed_rdm_sums, f)

@@ -7,12 +7,12 @@ from collections import defaultdict
 
 # --- 1. Import Internal Functions (Required for Heatmap) ---
 try:
-    from src.train.utils.Spearman import _pairwise_corr
-    from src.train.utils.permutation import _time_gap_matrix
+    from MUA_analysis.src.RD_analysis.pairwise_corr import _pairwise_corr
+    from MUA_analysis.src.RD_analysis.permutation import _time_gap_matrix
 except ImportError:
     try:
-        from Spearman import _pairwise_corr
-        from permutation import _time_gap_matrix
+        from MUA_analysis.src.RD_analysis.pairwise_corr import _pairwise_corr
+        from MUA_analysis.src.RD_analysis.permutation import _time_gap_matrix
     except ImportError:
         print("Warning: Could not import internal utilities. Heatmap function will fail if run.")
 

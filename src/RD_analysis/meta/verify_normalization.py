@@ -5,8 +5,9 @@ import h5py
 import matplotlib.pyplot as plt
 
 def main():
-    mat_path = "/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/TVSD/monkeyF/THINGS_normMUA_F.mat"
-    pkl_path = "/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/test_data/monkey_F/inspect_data/monkey_F_zscore_exact_article.pkl"
+    monkey_ID = "N"
+    mat_path = f"/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/TVSD/monkey{monkey_ID}/THINGS_normMUA_{monkey_ID}.mat"
+    pkl_path = f"/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/test_data/monkey_{monkey_ID}/inspect_data/monkey_{monkey_ID}_zscore_exact_article.pkl"
 
     # =========================================================================
     # 1. LOAD THE AUTHORS' MAT FILE
@@ -80,7 +81,7 @@ def main():
     plt.scatter(mat_flat[idx], pkl_flat[idx], alpha=0.3, color='blue', s=2)
     plt.plot([-3, 3], [-3, 3], color='red', linestyle='--') # Identity line
     plt.xlabel("Authors' Normalized MUA (MAT)")
-    plt.ylabel('Your Normalized MUA (PKL)')
+    plt.ylabel('Manually Normalized MUA (PKL)')
     plt.title(f'Normalization Verification\nr={correlation:.4f}')
     plt.grid(True, alpha=0.2)
     plt.tight_layout()

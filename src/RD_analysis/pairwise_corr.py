@@ -80,18 +80,3 @@ def compute_gapwise_correlation_from_repetitions(roi_data_masked: np.ndarray, mo
     tuning_mean_by_gap = [np.nanmean(tuning_vals_by_gap[g]) for g in gaps]
     
     return gaps, pv_vals_by_gap, tuning_vals_by_gap, pv_mean_by_gap, tuning_mean_by_gap, pv_mat, tuning_mat
-
-
-def spearman_trend_test(gaps, values):
-    """
-    Spearman trend test for monotonic change across elapsed-time gap.
-    Returns (rho, pval).
-    """
-    x = np.asarray(gaps, dtype=float)
-    y = np.asarray(values, dtype=float)
-    m = np.isfinite(x) & np.isfinite(y)
-    if np.sum(m) < 3:
-        return np.nan, np.nan
-    rho, pval = spearmanr(x[m], y[m], nan_policy="omit")
-    return float(rho), float(pval)
-

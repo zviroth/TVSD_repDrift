@@ -1,0 +1,71 @@
+# Hyperparameters for RD_analysis/analysis_rdm.py, selected via `--mode <key>`.
+#
+# [global] and [[rdm_settings]] apply regardless of --mode.
+# Every other top-level table is a selectable "mode" (--mode full_sliding_window,
+# --mode no_window, --mode dummy1). Each mode is fully self-contained: it
+# directly sets its own processed_data_path / save_path / perm_save_path /
+# out_pkl, so the running mode is chosen purely by which table is selected --
+# there is no other branching in the code.
+#
+# All path fields are Python str.format() templates. Available placeholders:
+# {monkey} {norm_mode} {window_size} {step_size} {window_id}
+# {rdm_metric} {rdm_compare_mode} {rdm_mode}
+# (a template only needs to use the placeholders it actually needs).
+
+[global]
+stim_imgs_path = "/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/TVSD/stim_imgs_info.mat"
+channel_map_toml_path = "/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/MUA_analysis/src/train/config/config.toml"
+reliab_threshold = 0.3
+rois = ["V1", "V4", "IT"]
+multi_p_correction = false
+original_p_threshold = 0.05
+
+[[rdm_settings]]
+rdm_compare_mode = "euclidean"
+rdm_metric = "Pearson"
+rdm_mode = "Spearman"
+
+[[rdm_settings]]
+rdm_compare_mode = "Spearman"
+rdm_metric = "Pearson"
+rdm_mode = "Spearman"
+
+[[rdm_settings]]
+rdm_compare_mode = "euclidean"
+rdm_metric = "euclidean"
+rdm_mode = "Spearman"
+
+[[rdm_settings]]
+rdm_compare_mode = "Spearman"
+rdm_metric = "euclidean"
+rdm_mode = "Spearman"
+
+# --- full sliding-window data, per-rep baseline normalization ---
+[full_sliding_window]
+monkeys = [["F", "per-rep-baseline0-100"], ["N", "per-rep-baseline0-100"]]
+window_size = 30
+step_size = 10
+processed_data_path = "/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/test_data/validated_data/full_sliding_window_monkey_{monkey}_{norm_mode}_{window_size}_{step_size}.pkl"
+save_path = "/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis_validated/sliding_rdm/{window_size}_{step_size}/rdm_{monkey}_{norm_mode}_window{window_id}_{rdm_metric}_{rdm_compare_mode}_{rdm_mode}.png"
+perm_save_path = "/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis_validated/sliding_rdm/{window_size}_{step_size}/perm/rdm_perm_{monkey}_{norm_mode}_window{window_id}_{rdm_metric}_{rdm_compare_mode}_{rdm_mode}.png"
+out_pkl = "/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis_validated/sliding_rdm/analyzed_rdm_sum_per_image_{window_size}_{step_size}_FN.pkl"
+
+# --- single fixed window matching the article's per-ROI evoked window (no sliding, currently active config) ---
+[no_window]
+monkeys = [["F", "per-rep-baseline0-100"], ["N", "per-rep-baseline0-100"]]
+window_size = 30
+step_size = 10
+processed_data_path = "/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/test_data/validated_data/no_sliding_window_ori_window_monkey_{monkey}_{norm_mode}.pkl"
+save_path = "/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis_validated/no-window/rdm/{monkey}_{norm_mode}_window{window_id}_{rdm_metric}_{rdm_compare_mode}_{rdm_mode}.png"
+perm_save_path = "/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis_validated/no-window/rdm/perm/rdm_perm_{monkey}_{norm_mode}_window{window_id}_{rdm_metric}_{rdm_compare_mode}_{rdm_mode}.png"
+out_pkl = "/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis_validated/no-window/rdm/analyzed_rdm_sum_FN.pkl"
+
+# --- synthetic ground-truth data (fixed monkey_F dummy file, reused for both monkey iterations, matching original) ---
+[dummy1]
+monkeys = [["F", "per-rep-baseline0-100"], ["N", "per-rep-baseline0-100"]]
+window_size = 30
+step_size = 10
+processed_data_path = "/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/test_data/monkey_F/full_sliding_window_DUMMY_30_10.pkl"
+save_path = "/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis_validated/sliding_rdm/{window_size}_{step_size}/rdm_{monkey}_{norm_mode}_window{window_id}_{rdm_metric}_{rdm_compare_mode}_{rdm_mode}.png"
+perm_save_path = "/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis_validated/sliding_rdm/{window_size}_{step_size}/perm/rdm_perm_{monkey}_{norm_mode}_window{window_id}_{rdm_metric}_{rdm_compare_mode}_{rdm_mode}.png"
+out_pkl = "/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis_validated/sliding_rdm/analyzed_rdm_sum_per_image_{window_size}_{step_size}_FN.pkl"

@@ -1,20 +1,60 @@
-# Analysis to estimate Receptive field of visual cortex
+# MUA Analysis Pipeline
+
+This repository supports two distinct analysis pipelines for processing multi-unit activity (MUA) recordings from the visual cortex[cite: 2, 3]. 
+
+The primary project focuses on Representational Drift (RD) analysis over time. Additionally, this git repository also supports a secondary codebase for estimating the Receptive Fields (RFs) of visual cortical neurons, which is detailed in the second half of this document[cite: 2, 3].
+
+---
+
+## Part 1: Representational Drift (RD) Analysis
 
 ### Introduction
-This repository builds upon the TVSD project(https://gin.g-node.org/paolo_papale/TVSD), which was introduced in the TVSD paper(Papale et al., Neuron, 2024; https://doi.org/10.1016/j.neuron.2024.12.003). The codebase provides a pipeline for estimating receptive fields (RFs) of visual cortical neurons(V1, V4, and IT) using image features extracted from InceptionV1 model and multi-unit activity (MUA) recordings. It consists of the following main components:
+This project investigates whether "representational drift"—the continuous change in neural activity patterns across repeated sensory stimulus presentations—depends on ongoing visual processing dynamics. The pipeline analyzes an extensive public dataset of longitudinal spiking-activity recordings (V1, V4, and IT regions) from two monkeys (Subjects F and N).
 
-- **Preprocessing**
-This module preprocesses the THINGS image dataset and the corresponding MUA data (either raw data or the preprocessed data provided by the authors). The data are split into training and validation sets; currently, 40 images are reserved for validation.
+### Methodology
+To quantify the stability of neural activity, the codebase computes three complementary metrics using a high-temporal-resolution sliding window approach:
+*   **Population Vector (PV):** Quantifies the stability of the neural activity pattern evoked by the same stimulus[cite: 3].
+*   **Tuning Vector (TV):** Quantifies the stability of locally clustered neurons[cite: 3].
+*   **Representational Dissimilarity Matrix (RDM):** Quantifies the stability of the internal visual representation structure[cite: 3].
+*   **Sliding Window Configuration:** Uses a 30ms window size with a 10ms step, starting from 0 to 300ms to capture both the pre-stimulus baseline and the evoked periods[cite: 3].
+*   **Statistical Testing:** Significance for all metrics is assessed via a Mantel-style permutation test (default 1000 permutations) by shuffling repetition IDs[cite: 3].
 
-- **Training**
-This module trains a linear mapping model between image latent representations and time-averaged MUA responses (a single scalar value per recording site). Image features are extracted from a specified layer of the Inception V1 model. Multiple layers can be provided, and the model automatically selects the layer that best predicts the MUA responses.
+### How to Run the RD Pipeline
 
-- **Receptive Field (RF) Estimation**
-This module infers receptive fields by visualizing the spatial weights that map image features to predicted MUA responses. These spatial weights are learned during training and provide an estimate of the spatial receptive field structure of each recording site.
+**1. Build the sliding-window normalized data:**
+```bash
+python Dimensionality-and-Connectivity-TVSD/data_loader_from_raw.py
+This script loads the raw, trial-by-trial MUA data and applies per-repetition normalization (0–100ms baseline)[cite: 3].
+2. Run the PV, TV, and RDM analyses:
+Bash
+python -m src.RD_analysis.analysis_vec --mode [give supported modes by toml file]
+python -m src.RD_analysis.analysis_rdm --mode [give supported modes by toml file]
+The --mode argument selects which data variant to run (e.g., no_window for the fixed window, or full_sliding_window for the sliding-window analysis)[cite: 3].
+Available modes, channel ranges, and parameters (like the 0.3 reliability threshold) are defined in configs/analysis_vec_modes.toml and configs/analysis_rdm_modes.toml[cite: 3].
+The scripts will output a per-window PNG and collect the full results into analyzed_vec_sum_*.pkl and analyzed_rdm_sum_*.pkl files[cite: 3].
+3. Generate summary figures:
+Bash
+python src/RD_analysis/meta/re-plot-vec.py
+python src/RD_analysis/meta/re-plot-rdm.py
+python src/RD_analysis/meta/re-plot-vec-no-window.py
+python src/RD_analysis/meta/re-plot-rdm-no-window.py
+```
+
+## Part 2: Analysis to Estimate Receptive Field of Visual Cortex
+### Introduction
+This module builds upon the TVSD project (Papale et al., Neuron, 2024), providing a pipeline for estimating receptive fields (RFs) of visual cortical neurons (V1, V4, and IT) using image features extracted from the InceptionV1 model and MUA recordings. It consists of the following main components:  
+
+Preprocessing: Preprocesses the THINGS image dataset and the corresponding MUA data. The data are split into training and validation sets, with 40 images reserved for validation.  
+
+Training: Trains a linear mapping model between image latent representations and time-averaged MUA responses. Image features are extracted from the Inception V1 model, and the model automatically selects the layer that best predicts the MUA responses.  
+
+Receptive Field (RF) Estimation: Infers receptive fields by visualizing the spatial weights that map image features to predicted MUA responses, providing an estimate of the spatial RF structure of each recording site.  
+How to Run the RF Pipeline
+Note: This implementation assumes you are running the code on a Macbook using Apple silicon (tested on MacBook Pro, M3 silicon, 16GB VRAM).
 
 ### How to run
-In this branch, I assume that you run the code on Macbook, using Apple silicon. In this code implementation, Macbook Pro, M3 silicon, 16GB VRAM worked.
-```
+
+```Bash
 # create your own env
 python -m venv train
 source train/bin/activate
@@ -35,7 +75,7 @@ gin get-content TVSD/monkeyF/THINGS_normMUA.mat #pre-processed MUA dataset
 gin get-content TVSD/monkeyN/THINGS_normMUA.mat
 
 # start analysis
-git clone https://github.com/chanyu867/MUA_analysis
+git clone [https://github.com/chanyu867/MUA_analysis](https://github.com/chanyu867/MUA_analysis)
 cd MUA_analysis
 pip install -r requirements.txt
 cd src
@@ -50,14 +90,4 @@ train/train.sh
 # infer RF for each good neurons
 chmod u+x RF_infer/RF_inference.sh
 RF_infer/RF_inference.sh
-
 ```
-
-### Examples of outputs (MonkeyF, all regions)
-
-Loss function plot of the model for monkeyF, V1 region electrodes, 1000 epochs(saved in 50 epochs):
-<img width="640" height="480" alt="loss_figures_F_V1" src="https://github.com/user-attachments/assets/ccefd51f-9ff3-4886-8211-3ecab297811b" />
-
-Comparison of RF center locations among all regions
-<img width="1053" height="746" alt="Scatter_comparison" src="https://github.com/user-attachments/assets/c59fcf38-106b-4763-864f-0491d2ba0753" />
-

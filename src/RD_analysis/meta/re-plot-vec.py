@@ -4,14 +4,21 @@ import numpy as np
 import os
 from collections import defaultdict
 
+from asterisk_summary import draw_asterisk_summary, condition_legend_handles, summary_figure_height
+
 # --- Configuration ---
-PKL_PATH = '/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis/sliding_vecs/analyzed_vec_sum_30_10_F.pkl'
-SAVE_DIR = '/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis/sliding_vecs/combined_plots'
+PKL_PATH = '/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis_validated/sliding_vecs/analyzed_vec_sum_30_10_FN.pkl'
+# PKL_PATH = '/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis/sliding_vecs/analyzed_vec_sum_30_10_FN_dummy.pkl'
+SAVE_DIR = '/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis_validated/sliding_vecs/combined_plots'
 os.makedirs(SAVE_DIR, exist_ok=True)
 
 TARGET_ROIS = ['V1', 'V4', 'IT']
 COLORS = {'F': '#1f77b4', 'N': '#ff7f0e'}  # Blue for F, Orange for N
 STEP_SIZE = 10  # Used to convert window_id to ms
+
+# Asterisk-summary condition colors: PV vs TV (shown together, colored by
+# vec_type, regardless of which one the main figure is focused on).
+VEC_TYPE_COLORS = {'PV': '#2ca02c', 'TV': '#9467bd'}
 
 def get_asterisks(p_val):
     if p_val < 0.001: return '***'
@@ -83,12 +90,12 @@ def plot_combined_monkeys():
     for setting_key, vec_types in structured_data.items():
         # --- FIX: Extract metric early so it can be used for the Y-axis label ---
         mode, metric = setting_key.split('_')
-        
+
         for vec_type, rois_data in vec_types.items():
-            
+
             # --- THIS CREATES ONE FIGURE PER METRIC ---
             fig, axes = plt.subplots(1, 3, figsize=(18, 5), sharey=True)
-            
+
             for ax, roi in zip(axes, TARGET_ROIS):
                 monkey_data = rois_data.get(roi, {})
                 
@@ -139,26 +146,94 @@ def plot_combined_monkeys():
                 
             # Dynamic Y-Axis Label (e.g., "Pearson Correlation")
             axes[0].set_ylabel(f'{metric} Correlation', fontsize=12)
-            
+
             # --- 1. Asterisk Ribbon (Shifted to the left at x=0.42) ---
             ribbon_text = "* p < 0.05   |   ** p < 0.01   |   *** p < 0.001"
-            fig.text(0.35, -0.05, ribbon_text, ha='center', va='center', fontsize=13, 
+            fig.text(0.35, -0.05, ribbon_text, ha='center', va='center', fontsize=13,
                      bbox=dict(boxstyle="round,pad=0.4", facecolor="white", edgecolor="gray", alpha=0.8))
-            
+
             # --- 2. Global Legend (Placed next to it on the right at x=0.62) ---
             handles, labels = axes[0].get_legend_handles_labels()
-            fig.legend(handles, labels, loc='center', bbox_to_anchor=(0.62, -0.05), ncol=2, 
+            fig.legend(handles, labels, loc='center', bbox_to_anchor=(0.62, -0.05), ncol=2,
                        fontsize=13, frameon=True, edgecolor="gray", borderpad=0.5)
-            
+
             # Format and save the SINGLE figure
-            fig.suptitle(f"Combined {vec_type} Stability Over Time (F & N)\n(Mode: {mode} | Metric: {metric})", 
+            fig.suptitle(f"Combined {vec_type} Stability Over Time (F & N)\n(Mode: {mode} | Metric: {metric})",
                          fontsize=16, fontweight='bold', y=1.05)
-            
+
             plt.subplots_adjust(wspace=0.05)
-            save_path = os.path.join(SAVE_DIR, f"Combined_{vec_type}_{setting_key}_N.png")
+            save_path = os.path.join(SAVE_DIR, f"Combined_{vec_type}_{setting_key}_30_F_designed-synthetic-data.png")
             plt.savefig(save_path, bbox_inches='tight', dpi=300)
             plt.close(fig)
             print(f"Saved SINGLE combined figure: {save_path}")
 
+
+def plot_asterisk_summary_only():
+    """Standalone, taller asterisk-summary figure: PV vs TV, both monkeys,
+    one column per ROI. Saved separately from the full line-plot figures
+    above so those keep showing their original content unchanged.
+
+    Generates 3 figures per setting_key: both monkeys combined, monkey F
+    only, and monkey N only."""
+    structured_data = load_and_restructure_data(PKL_PATH)
+
+    # condition_group_gap=None -> use draw_asterisk_summary's default spacing.
+    # Single-monkey plots have no F/N pair to keep tight within a condition,
+    # so they can use a smaller gap between conditions than the combined plot.
+    monkey_groups = [
+        (('F', 'N'), 'both monkeys', '', None),
+        (('F',), 'Monkey F', '_F', 1.1),
+        (('N',), 'Monkey N', '_N', 1.1),
+    ]
+
+    for setting_key, vec_types in structured_data.items():
+        for monkeys, title_suffix, file_suffix, condition_group_gap in monkey_groups:
+            height = summary_figure_height(n_conditions=2, monkeys=monkeys, condition_group_gap=condition_group_gap)
+            fig, summary_axes = plt.subplots(1, 3, figsize=(18, height))
+
+            conditions = None
+            for ax_sum, roi in zip(summary_axes, TARGET_ROIS):
+                conditions = []
+                for vt in ('PV', 'TV'):
+                    if vt not in vec_types:
+                        continue
+                    roi_data = vec_types[vt].get(roi, {})
+                    conditions.append({
+                        'label': vt,
+                        'color': VEC_TYPE_COLORS[vt],
+                        'data': {
+                            monkey: {w: v['p_val'] for w, v in windows.items()}
+                            for monkey, windows in roi_data.items()
+                        },
+                    })
+                kwargs = {} if condition_group_gap is None else {'condition_group_gap': condition_group_gap}
+                draw_asterisk_summary(ax_sum, conditions, STEP_SIZE, monkeys=monkeys, **kwargs)
+                ax_sum.set_title(roi, fontweight='bold', fontsize=14)
+
+            # Fixed inches-below-the-figure offset (not a flat figure-fraction)
+            # so the ribbon/legend stay clear of the x-axis label regardless
+            # of how tall this particular figure ended up being.
+            bottom_offset = -0.35 / height
+
+            ribbon_text = "* p < 0.05   |   ** p < 0.01   |   *** p < 0.001"
+            fig.text(0.35, bottom_offset, ribbon_text, ha='center', va='center', fontsize=13,
+                     bbox=dict(boxstyle="round,pad=0.4", facecolor="white", edgecolor="gray", alpha=0.8))
+
+            cond_handles, cond_labels = condition_legend_handles(conditions)
+            fig.legend(cond_handles, cond_labels, loc='center', bbox_to_anchor=(0.65, bottom_offset), ncol=len(conditions),
+                       fontsize=12, frameon=True, edgecolor="gray", borderpad=0.5,
+                       title="Asterisk-summary condition colors")
+
+            fig.suptitle(f"Significance Summary Over Time ({title_suffix})\n(Mode: {setting_key.replace('_', ' | Metric: ')})",
+                         fontsize=16, fontweight='bold', y=1.02)
+
+            plt.subplots_adjust(wspace=0.25)
+            save_path = os.path.join(SAVE_DIR, f"Asterisk_Summary_{setting_key}{file_suffix}.png")
+            plt.savefig(save_path, bbox_inches='tight', dpi=300)
+            plt.close(fig)
+            print(f"Saved: {save_path}")
+
+
 if __name__ == "__main__":
     plot_combined_monkeys()
+    plot_asterisk_summary_only()
