@@ -1,4 +1,4 @@
-<img width="2076" height="512" alt="image" src="https://github.com/user-attachments/assets/7c754963-4904-4dc1-af37-fce9e35a04de" /><img width="2076" height="512" alt="image" src="https://github.com/user-attachments/assets/b63f6f89-a1a6-499d-8047-9fa022b227c6" />
+<img width="2076" height="512" alt="image" src="https://github.com/user-attachments/assets/7c754963-4904-4dc1-af37-fce9e35a04de" />
 
 # MUA Analysis Pipeline
 
