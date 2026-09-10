@@ -20,7 +20,8 @@ RD_analysis/
 ├── analysis.sh           example shell commands for the full pipeline
 ├── configs/               run-mode TOML configs for analysis_vec.py / analysis_rdm.py
 ├── utils/                validation & diagnostic tools (see §3.4 of stability_analysis.md)
-└── meta/                 ad-hoc/exploratory re-plotting & inspection scripts
+├── meta/                 ad-hoc/exploratory re-plotting & inspection scripts
+└── preprocessing/        standalone data_loader_from_raw.py / make_dummy_mua.py + their trimmed dependencies
 ```
 
 ### Core computation & plotting
@@ -67,6 +68,10 @@ These exist because the main pipeline initially reported strong "significant dri
 Personal re-plotting and inspection tools built while investigating specific results (`re-plot-vec.py`, `re-plot-rdm.py`, `re-plot-vec-no-window.py`, `re-plot-rdm-no-window.py`, `inspect_single_window.py`, `inspect_day_purity.py`, `inspect_drifting_pairs.py`, `verify_normalization.py`). **These are not part of the reproducible pipeline** — each hardcodes its own input/output paths as module-level constants near the top of the file, meant to be hand-edited before each run rather than driven by CLI arguments. Treat them as scratch tools/examples, not maintained entry points.
 
 One rough edge: `inspect_drifting_pairs.py` imports `pairwise_corr`/`permutation` via `from MUA_analysis.src.RD_analysis...` with no `sys.path` setup of its own — it only works if something else has already put `TVSD_analysis/` (the parent of `MUA_analysis/`) on `sys.path` (e.g. run via `python -m MUA_analysis.src.RD_analysis.meta.inspect_drifting_pairs` from that directory). It fails gracefully otherwise (prints a warning; only the heatmap function is unavailable), so it wasn't touched in this cleanup pass.
+
+### `preprocessing/` — standalone raw-data preprocessing scripts
+
+A self-contained copy of `data_loader_from_raw.py` and `make_dummy_mua.py` from the sibling `Dimensionality-and-Connectivity-TVSD` repo, together with trimmed copies of only the `core`/`data` dependencies they actually use (no train-mode support, no Semedo/RRR path builders, no unused normalization modes — see `preprocessing/README.md` for the full breakdown). Both scripts run as plain standalone scripts from any working directory (`python preprocessing/data_loader_from_raw.py`); no `sys.path` setup or package install needed. Verified end-to-end against the real project data: `data_loader_from_raw.py` reproduces the same output file `analysis_vec.py --mode no_window` already consumes, and `make_dummy_mua.py`'s ground-truth correlation recovery was confirmed exact (target 0.6 → recovered 0.6) after fixing one stale internal import (`src/train/utils/Spearman.py` → `RD_analysis/pairwise_corr.py`, from this project's earlier rename).
 
 ## How to run / reproduce each result
 
