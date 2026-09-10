@@ -1,8 +1,10 @@
+<img width="2076" height="512" alt="image" src="https://github.com/user-attachments/assets/7c754963-4904-4dc1-af37-fce9e35a04de" />
+
 # MUA Analysis Pipeline
 
-This repository supports two distinct analysis pipelines for processing multi-unit activity (MUA) recordings from the visual cortex[cite: 2, 3]. 
+This repository supports two distinct analysis pipelines for processing multi-unit activity (MUA) recordings from the visual cortex. 
 
-The primary project focuses on Representational Drift (RD) analysis over time. Additionally, this git repository also supports a secondary codebase for estimating the Receptive Fields (RFs) of visual cortical neurons, which is detailed in the second half of this document[cite: 2, 3].
+The primary project focuses on Representational Drift (RD) analysis over time. Additionally, this git repository also supports a secondary codebase for estimating the Receptive Fields (RFs) of visual cortical neurons, which is detailed in the second half of this document.
 
 ---
 
@@ -13,27 +15,33 @@ This project investigates whether "representational drift"—the continuous chan
 
 ### Methodology
 To quantify the stability of neural activity, the codebase computes three complementary metrics using a high-temporal-resolution sliding window approach:
-*   **Population Vector (PV):** Quantifies the stability of the neural activity pattern evoked by the same stimulus[cite: 3].
-*   **Tuning Vector (TV):** Quantifies the stability of locally clustered neurons[cite: 3].
-*   **Representational Dissimilarity Matrix (RDM):** Quantifies the stability of the internal visual representation structure[cite: 3].
-*   **Sliding Window Configuration:** Uses a 30ms window size with a 10ms step, starting from 0 to 300ms to capture both the pre-stimulus baseline and the evoked periods[cite: 3].
-*   **Statistical Testing:** Significance for all metrics is assessed via a Mantel-style permutation test (default 1000 permutations) by shuffling repetition IDs[cite: 3].
+*   **Population Vector (PV):** Quantifies the stability of the neural activity pattern evoked by the same stimulus.
+*   **Tuning Vector (TV):** Quantifies the stability of locally clustered neurons.
+*   **Representational Dissimilarity Matrix (RDM):** Quantifies the stability of the internal visual representation structure.
+*   **Sliding Window Configuration:** Uses a 30ms window size with a 10ms step, starting from 0 to 300ms to capture both the pre-stimulus baseline and the evoked periods.
+*   **Statistical Testing:** Significance for all metrics is assessed via a Mantel-style permutation test (default 1000 permutations) by shuffling repetition IDs.
 
 ### How to Run the RD Pipeline
 
 **1. Build the sliding-window normalized data:**
 ```bash
+# 0. Download all the data
+pip install -U huggingface_hub
+hf auth xxx
+hf download xxx
+
+# 1. preprocess the data
 python Dimensionality-and-Connectivity-TVSD/data_loader_from_raw.py
-This script loads the raw, trial-by-trial MUA data and applies per-repetition normalization (0–100ms baseline)[cite: 3].
-2. Run the PV, TV, and RDM analyses:
-Bash
+
+# 2. Run the PV, TV, and RDM analyses:
+# The --mode argument selects which data variant to run (e.g., no_window for the fixed window, or full_sliding_window for the sliding-window analysis).
+#Available modes, channel ranges, and parameters (like the 0.3 reliability threshold) are defined in configs/analysis_vec_modes.toml and configs/analysis_rdm_modes.toml.
+# The scripts will output a per-window PNG and collect the full results into analyzed_vec_sum_*.pkl and analyzed_rdm_sum_*.pkl files.
+
 python -m src.RD_analysis.analysis_vec --mode [give supported modes by toml file]
 python -m src.RD_analysis.analysis_rdm --mode [give supported modes by toml file]
-The --mode argument selects which data variant to run (e.g., no_window for the fixed window, or full_sliding_window for the sliding-window analysis)[cite: 3].
-Available modes, channel ranges, and parameters (like the 0.3 reliability threshold) are defined in configs/analysis_vec_modes.toml and configs/analysis_rdm_modes.toml[cite: 3].
-The scripts will output a per-window PNG and collect the full results into analyzed_vec_sum_*.pkl and analyzed_rdm_sum_*.pkl files[cite: 3].
-3. Generate summary figures:
-Bash
+
+# 3. Generate summary figures:
 python src/RD_analysis/meta/re-plot-vec.py
 python src/RD_analysis/meta/re-plot-rdm.py
 python src/RD_analysis/meta/re-plot-vec-no-window.py
