@@ -1,5 +1,7 @@
 
-# Please replace the paths following your system and where all the files are located
+# To point this pipeline at your own machine, edit configs/paths.toml's
+# `project_root` (nothing in this script itself is machine-specific). Run
+# from the MUA_analysis/ directory.
 
 #data building
 python src/RD_analysis/preprocessing/data_loader_from_raw.py

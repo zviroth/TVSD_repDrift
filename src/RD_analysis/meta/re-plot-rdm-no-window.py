@@ -2,11 +2,17 @@ import pickle
 import matplotlib.pyplot as plt
 import numpy as np
 import os
+import sys
 from collections import defaultdict
 
+# Bootstrap: this file lives 1 level under RD_analysis/ (meta/), so add
+# RD_analysis/ to sys.path to import the plain, top-level path_config.
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import path_config
+
 # --- Configuration ---
-PKL_PATH = '/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis_validated/no-window/rdm/analyzed_rdm_sum_FN.pkl'
-SAVE_DIR = '/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis_validated/no-window/rdm/combined_plots'
+PKL_PATH = f'{path_config.DATA_ROOT}/analysis_validated/no-window/rdm/analyzed_rdm_sum_FN.pkl'
+SAVE_DIR = f'{path_config.DATA_ROOT}/analysis_validated/no-window/rdm/combined_plots'
 os.makedirs(SAVE_DIR, exist_ok=True)
 
 TARGET_ROIS = ['V1', 'V4', 'IT']

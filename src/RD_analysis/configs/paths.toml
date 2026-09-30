@@ -1,0 +1,31 @@
+# ============================================================================
+# Central path configuration for the RD_analysis pipeline.
+#
+# To run this codebase on a different machine, edit ONLY `project_root`
+# below to point at your own copy of the TVSD_analysis project directory.
+# Every other path used anywhere in RD_analysis (all other configs/scripts)
+# is derived from this one value via path_config.py - nothing else needs
+# to change.
+#
+# Expected directory layout under project_root:
+#   MUA_analysis/                           <- this codebase
+#   Data/                                   <- analysis outputs
+#   test_data/                              <- preprocessed MUA data
+#   TVSD/                                   <- raw TVSD dataset (.mat files)
+#   Dimensionality-and-Connectivity-TVSD/   <- (optional) external reference
+#                                               repo, only needed by a few
+#                                               utils/*.py diagnostic scripts
+# ============================================================================
+
+[paths]
+project_root = "/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis"
+
+# Derived paths - usually no need to edit these unless your directory layout
+# differs from the one described above. {project_root} etc. are resolved by
+# path_config.py.
+mua_analysis_root = "{project_root}/MUA_analysis"
+data_root = "{project_root}/Data"
+test_data_root = "{project_root}/test_data"
+tvsd_root = "{project_root}/TVSD"
+dimconn_root = "{project_root}/Dimensionality-and-Connectivity-TVSD"
+channel_map_toml_path = "{mua_analysis_root}/src/train/config/config.toml"

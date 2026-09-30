@@ -35,11 +35,16 @@ except ImportError:
         correct_and_plot_rdm_analysis,
     )
 
+try:
+    from MUA_analysis.src.RD_analysis import path_config
+except ImportError:
+    from src.RD_analysis import path_config
+
 import logging
 logger = logging.getLogger(__name__)
 
 
-def analyze_fluctuations(monkey_ID, ROI=None, reliab_threshold=0.3, data_path=None, toml_path='/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/MUA_analysis/src/train/config/config.toml'):
+def analyze_fluctuations(monkey_ID, ROI=None, reliab_threshold=0.3, data_path=None, toml_path=path_config.CHANNEL_MAP_TOML_PATH):
 
     #0. Load all normalized data
     if data_path.lower().endswith('.mat'): #for single analysis
@@ -49,7 +54,7 @@ def analyze_fluctuations(monkey_ID, ROI=None, reliab_threshold=0.3, data_path=No
         import pickle
         with open(data_path, 'rb') as f:
             all_data = pickle.load(f)
-        full_reliab = load_mat_file(f"/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/TVSD/monkey{monkey}/THINGS_normMUA_{monkey}.mat")['reliab']
+        full_reliab = load_mat_file(f"{path_config.TVSD_ROOT}/monkey{monkey}/THINGS_normMUA_{monkey}.mat")['reliab']
     else:
         raise ValueError(f"Unsupported file type: {data_path}")
     
@@ -115,6 +120,10 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     global_cfg = full_cfg["global"]
+    global_cfg = {
+        k: (v.format(**path_config.PATHS) if isinstance(v, str) else v)
+        for k, v in global_cfg.items()
+    }
     vec_settings = full_cfg["vec_settings"]
     mode_cfg = full_cfg[args.mode]
 
@@ -141,6 +150,7 @@ if __name__ == "__main__":
 
             processed_data_path = mode_cfg["processed_data_path"].format(
                 monkey=monkey, norm_mode=norm_mode, window_size=window_size, step_size=step_size,
+                **path_config.PATHS,
             )
 
             manual_category = [item['manual_category'] for item in stim_imgs["test_imgs"]]
@@ -169,6 +179,7 @@ if __name__ == "__main__":
                 save_path = mode_cfg["save_path"].format(
                     monkey=monkey, norm_mode=norm_mode, dummy_tag=dummy_tag,
                     window_size=window_size, step_size=step_size, window_id=window_id,
+                    **path_config.PATHS,
                 ) #results contain all region outputs
 
                 pv_stats, tv_stats, analyzed_vec_sum = PV_tuning_vec_analysis( #return 3 rois for each
@@ -189,10 +200,12 @@ if __name__ == "__main__":
             save_path_pv = mode_cfg["save_path_pv"].format(
                 monkey=monkey, norm_mode=norm_mode, dummy_tag=dummy_tag,
                 window_size=window_size, step_size=step_size, vec_mode=setting["vec_mode"],
+                **path_config.PATHS,
             )
             save_path_tv = mode_cfg["save_path_tv"].format(
                 monkey=monkey, norm_mode=norm_mode, dummy_tag=dummy_tag,
                 window_size=window_size, step_size=step_size, vec_mode=setting["vec_mode"],
+                **path_config.PATHS,
             )
 
             correct_and_plot_vector_analysis(
@@ -221,7 +234,10 @@ if __name__ == "__main__":
                 norm_mode=norm_mode
             )
 
-    out_pkl = mode_cfg["out_pkl"].format(window_size=window_size, step_size=step_size, dummy_tag=dummy_tag, norm_mode=norm_mode)
+    out_pkl = mode_cfg["out_pkl"].format(
+        window_size=window_size, step_size=step_size, dummy_tag=dummy_tag, norm_mode=norm_mode,
+        **path_config.PATHS,
+    )
 
     with open(out_pkl, 'wb') as f:
         pickle.dump(analyzed_vec_sums, f)

@@ -5,9 +5,15 @@ from matplotlib.colors import ListedColormap, BoundaryNorm
 import matplotlib.patches as mpatches
 from collections import defaultdict
 import os
+import sys
+
+# Bootstrap: this file lives 1 level under RD_analysis/ (meta/), so add
+# RD_analysis/ to sys.path to import the plain, top-level path_config.
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import path_config
 
 def check_pure_repetitions(monkey):
-    raw_path = f"/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/test_data/monkey_{monkey}/test_trials_full_data_monkey_{monkey}.pkl"
+    raw_path = f"{path_config.TEST_DATA_ROOT}/monkey_{monkey}/test_trials_full_data_monkey_{monkey}.pkl"
     
     print(f"Loading data from {raw_path}...\n")
     with open(raw_path, 'rb') as f:
@@ -98,7 +104,7 @@ def check_pure_repetitions(monkey):
     plt.tight_layout()
     
     # Save image to the same directory as the raw data
-    save_dir = f"/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/test_data/monkey_{monkey}"
+    save_dir = f"{path_config.TEST_DATA_ROOT}/monkey_{monkey}"
     os.makedirs(save_dir, exist_ok=True)
     save_path = os.path.join(save_dir, f"recording_day_grid_monkey_{monkey}.png")
     

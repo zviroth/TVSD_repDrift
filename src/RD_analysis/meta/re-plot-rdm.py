@@ -2,6 +2,7 @@ import pickle
 import matplotlib.pyplot as plt
 import numpy as np
 import os
+import sys
 from collections import defaultdict
 
 from asterisk_summary import (
@@ -9,9 +10,14 @@ from asterisk_summary import (
     monkey_legend_handles, condition_patch_handles,
 )
 
+# Bootstrap: this file lives 1 level under RD_analysis/ (meta/), so add
+# RD_analysis/ to sys.path to import the plain, top-level path_config.
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import path_config
+
 # --- Configuration ---
-PKL_PATH = '/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis_validated/sliding_rdm/analyzed_rdm_sum_per_image_30_10_FN.pkl'
-SAVE_DIR = '/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis_validated/sliding_rdm/combined_plots'
+PKL_PATH = f'{path_config.DATA_ROOT}/analysis_validated/sliding_rdm/analyzed_rdm_sum_per_image_30_10_FN.pkl'
+SAVE_DIR = f'{path_config.DATA_ROOT}/analysis_validated/sliding_rdm/combined_plots'
 os.makedirs(SAVE_DIR, exist_ok=True)
 
 TARGET_ROIS = ['V1', 'V4', 'IT']

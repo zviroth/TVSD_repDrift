@@ -24,12 +24,18 @@ per-repetition z-scoring step is manufacturing the effect. If (A) is already
 significant, the artifact is in the raw data / trial structure (e.g. slow
 drift across repetitions), not in any normalization code.
 """
+import os
 import sys
 import pickle
 import numpy as np
 
-DIMCONN = "/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Dimensionality-and-Connectivity-TVSD"
-MUA_ROOT = "/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/MUA_analysis"
+# Bootstrap: this file lives 1 level under RD_analysis/ (utils/), so add
+# RD_analysis/ to sys.path to import the plain, top-level path_config.
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import path_config
+
+DIMCONN = path_config.DIMCONN_ROOT
+MUA_ROOT = path_config.MUA_ANALYSIS_ROOT
 sys.path.insert(0, DIMCONN)
 sys.path.insert(0, MUA_ROOT)
 
@@ -41,10 +47,10 @@ from src.RD_analysis.permutation import compute_and_perm_test_vecs
 from src.RD_analysis.rdm import permutation_test_on_rdm
 
 MONKEY_ID = "monkey_F"
-RAW_PATH = f"/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/test_data/{MONKEY_ID}/test_trials_full_data_{MONKEY_ID}.pkl"
-PIPE_PKL = f"/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/test_data/{MONKEY_ID}/inspect_data/sliding_norm_ori_window_{MONKEY_ID}_per-rep_30_10.pkl"
-RELIAB_MAT = "/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/TVSD/monkeyF/THINGS_normMUA_F.mat"
-TOML_PATH = f"{MUA_ROOT}/src/train/config/config.toml"
+RAW_PATH = f"{path_config.TEST_DATA_ROOT}/{MONKEY_ID}/test_trials_full_data_{MONKEY_ID}.pkl"
+PIPE_PKL = f"{path_config.TEST_DATA_ROOT}/{MONKEY_ID}/inspect_data/sliding_norm_ori_window_{MONKEY_ID}_per-rep_30_10.pkl"
+RELIAB_MAT = f"{path_config.TVSD_ROOT}/monkeyF/THINGS_normMUA_F.mat"
+TOML_PATH = path_config.CHANNEL_MAP_TOML_PATH
 
 BASELINE_START, BASELINE_END = 0, 100  # pre-stimulus window, per user description
 N_REPS = 30

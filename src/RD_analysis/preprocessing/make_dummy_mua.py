@@ -332,8 +332,14 @@ def plot_dummy_pv_tv_correlation_over_time(dummy_path: Path, save_path: Path, co
         try:
             from src.RD_analysis.pairwise_corr import compute_gapwise_correlation_from_repetitions
         except ImportError:
+            import os
             import sys
-            sys.path.insert(0, "/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/MUA_analysis")
+            # Bootstrap: this file lives 1 level under RD_analysis/
+            # (preprocessing/), so add RD_analysis/ to sys.path to import the
+            # plain, top-level path_config for MUA_ANALYSIS_ROOT.
+            sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+            import path_config
+            sys.path.insert(0, path_config.MUA_ANALYSIS_ROOT)
             from src.RD_analysis.pairwise_corr import compute_gapwise_correlation_from_repetitions
 
     import matplotlib

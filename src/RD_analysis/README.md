@@ -6,10 +6,23 @@ motivation, methodology write-up, and results, see
 README is the practical "what lives where and how do I run it" reference for
 this directory specifically.
 
+## Setup: point this codebase at your own machine
+
+Every path used anywhere in `RD_analysis` (data locations, output
+directories, the raw TVSD dataset, etc.) is derived from a single file:
+**`configs/paths.toml`**. To run this codebase on a new machine, edit only
+that file's `project_root` to point at your own copy of the `TVSD_analysis`
+project directory (the one containing `MUA_analysis/`, `Data/`, `test_data/`,
+and `TVSD/`) — nothing else in this codebase needs to change. See the
+comments in `configs/paths.toml` for the expected directory layout, and
+`path_config.py` for how it's loaded (every script that needs a path imports
+that module rather than hardcoding one).
+
 ## Directory structure
 
 ```
 RD_analysis/
+├── path_config.py        loads configs/paths.toml - the one file to edit for a new machine
 ├── pairwise_corr.py     core correlation primitives
 ├── permutation.py       PV/TV matrices + Mantel permutation test
 ├── holm_bonferroni.py   multiple-comparisons correction
@@ -18,7 +31,7 @@ RD_analysis/
 ├── analysis_vec.py      entry point: runs the PV/TV pipeline end-to-end
 ├── analysis_rdm.py      entry point: runs the RDM pipeline end-to-end
 ├── analysis.sh           example shell commands for the full pipeline
-├── configs/               run-mode TOML configs for analysis_vec.py / analysis_rdm.py
+├── configs/               paths.toml (machine setup) + run-mode TOML configs for analysis_vec.py / analysis_rdm.py
 ├── utils/                validation & diagnostic tools (see §3.4 of stability_analysis.md)
 ├── meta/                 ad-hoc/exploratory re-plotting & inspection scripts
 └── preprocessing/        standalone data_loader_from_raw.py / make_dummy_mua.py + their trimmed dependencies

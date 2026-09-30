@@ -1,13 +1,20 @@
 #!/usr/bin/env python3
+import os
+import sys
 import pickle
 import numpy as np
 import h5py
 import matplotlib.pyplot as plt
 
+# Bootstrap: this file lives 1 level under RD_analysis/ (meta/), so add
+# RD_analysis/ to sys.path to import the plain, top-level path_config.
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import path_config
+
 def main():
     monkey_ID = "N"
-    mat_path = f"/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/TVSD/monkey{monkey_ID}/THINGS_normMUA_{monkey_ID}.mat"
-    pkl_path = f"/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/test_data/monkey_{monkey_ID}/inspect_data/monkey_{monkey_ID}_zscore_exact_article.pkl"
+    mat_path = f"{path_config.TVSD_ROOT}/monkey{monkey_ID}/THINGS_normMUA_{monkey_ID}.mat"
+    pkl_path = f"{path_config.TEST_DATA_ROOT}/monkey_{monkey_ID}/inspect_data/monkey_{monkey_ID}_zscore_exact_article.pkl"
 
     # =========================================================================
     # 1. LOAD THE AUTHORS' MAT FILE

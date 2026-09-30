@@ -2,6 +2,12 @@ import pickle
 import matplotlib.pyplot as plt
 import numpy as np
 import os
+import sys
+
+# Bootstrap: this file lives 1 level under RD_analysis/ (meta/), so add
+# RD_analysis/ to sys.path to import the plain, top-level path_config.
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import path_config
 
 def get_null_mean_lines(mat, n_reps=30, n_lines=100):
     """
@@ -178,8 +184,8 @@ def replot_specific_window(pkl_path, target_monkey, target_window, save_path):
 # ==========================================
 if __name__ == "__main__":
     window_ID = 6  # Change this to the desired window ID
-    PKL_PATH = '/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis/sliding_vecs/analyzed_vec_sum_30_10_F.pkl'
-    SAVE_PATH = f'/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis/sliding_vecs/single_window_insp/reconstructed_vec_analysis_F_window{window_ID}.png'
+    PKL_PATH = f'{path_config.DATA_ROOT}/analysis/sliding_vecs/analyzed_vec_sum_30_10_F.pkl'
+    SAVE_PATH = f'{path_config.DATA_ROOT}/analysis/sliding_vecs/single_window_insp/reconstructed_vec_analysis_F_window{window_ID}.png'
     
     replot_specific_window(
         pkl_path=PKL_PATH, 

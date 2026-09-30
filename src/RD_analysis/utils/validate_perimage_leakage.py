@@ -17,10 +17,16 @@ This script reproduces that normalization from raw (Z=1) data restricted to
 the 0-100ms pre-stimulus window, and runs the exact PV/TV/RDM permutation
 tests the real pipeline uses (imported, not reimplemented).
 """
-import sys, pickle
+import os, sys, pickle
 import numpy as np
-sys.path.insert(0, "/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Dimensionality-and-Connectivity-TVSD")
-sys.path.insert(0, "/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/MUA_analysis")
+
+# Bootstrap: this file lives 1 level under RD_analysis/ (utils/), so add
+# RD_analysis/ to sys.path to import the plain, top-level path_config.
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import path_config
+
+sys.path.insert(0, path_config.DIMCONN_ROOT)
+sys.path.insert(0, path_config.MUA_ANALYSIS_ROOT)
 from core.runtime import runtime
 from core import constants
 from src.RD_analysis.rdm import permutation_test_on_rdm
@@ -32,7 +38,7 @@ runtime.update(monkey_name="monkey_F", z_score_index=4)
 cfg = runtime.cfg
 physical_mapping = cfg.get_mapping()
 
-with open("/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/test_data/monkey_F/test_trials_full_data_monkey_F.pkl","rb") as f:
+with open(f"{path_config.TEST_DATA_ROOT}/monkey_F/test_trials_full_data_monkey_F.pkl","rb") as f:
     raw = pickle.load(f)
 
 # Replicate build_per_image_zscore exactly: per-trial mu/std from EACH channel's own
@@ -58,8 +64,8 @@ for tr in raw:
     mean_mua_perimage[rep, sid, :] = zdata_baseline
 del raw
 
-tcfg = toml.load("/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/MUA_analysis/src/train/config/config.toml")
-reliab = load_mat_file("/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/TVSD/monkeyF/THINGS_normMUA_F.mat")["reliab"]
+tcfg = toml.load(path_config.CHANNEL_MAP_TOML_PATH)
+reliab = load_mat_file(f"{path_config.TVSD_ROOT}/monkeyF/THINGS_normMUA_F.mat")["reliab"]
 
 print("=== PER-IMAGE normalized (trial's own evoked-window mu/std) pre-stim (0-100ms) ===", flush=True)
 for roi in ["V1","V4","IT"]:

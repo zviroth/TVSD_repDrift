@@ -8,15 +8,22 @@ DEFAULT_CV_*_SPLITS / DEFAULT_N_PERMS, MONKEY_N_DROP_PHYSICAL,
 REGION_NAME_TO_ID. See the original file if you need those back.
 """
 from __future__ import annotations
+import os
+import sys
 from pathlib import Path
 from typing import Final, Dict, Tuple
 import numpy as np
+
+# Bootstrap: this file lives 2 levels under RD_analysis/ (preprocessing/core/),
+# so add RD_analysis/ to sys.path to import the plain, top-level path_config.
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+import path_config
 
 MONKEY_N = "monkey_N"
 MONKEY_F = "monkey_F"
 MONKEYS = [MONKEY_N, MONKEY_F]
 
-BASE_DIR: Final[Path] = Path("/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/test_data")
+BASE_DIR: Final[Path] = Path(path_config.TEST_DATA_ROOT)
 LOGICAL_TO_PHYSICAL_MAPPING_FILENAME: Final[str] = "1024chns_mapping_20220105.mat"
 
 NUM_CHANNELS: Final[int] = 1024              # Total electrodes in the array

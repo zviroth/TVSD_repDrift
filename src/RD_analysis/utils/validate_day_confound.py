@@ -18,12 +18,18 @@ different-day pairs even after matching (or ignoring) the numeric gap size,
 and the "decline with gap" should look like day-boundary steps, not a smooth
 stimulus-representation drift.
 """
+import os
 import sys
 import pickle
 import numpy as np
 
-DIMCONN = "/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Dimensionality-and-Connectivity-TVSD"
-MUA_ROOT = "/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/MUA_analysis"
+# Bootstrap: this file lives 1 level under RD_analysis/ (utils/), so add
+# RD_analysis/ to sys.path to import the plain, top-level path_config.
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import path_config
+
+DIMCONN = path_config.DIMCONN_ROOT
+MUA_ROOT = path_config.MUA_ANALYSIS_ROOT
 sys.path.insert(0, DIMCONN)
 sys.path.insert(0, MUA_ROOT)
 
@@ -33,9 +39,9 @@ from data.databuilder import DataBuilder
 from src.RD_analysis.permutation import _build_pv_tuning_matrices, _upper_triangle_excluding_diag
 
 MONKEY_ID = "monkey_F"
-RAW_PATH = f"/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/test_data/{MONKEY_ID}/test_trials_full_data_{MONKEY_ID}.pkl"
-TOML_PATH = f"{MUA_ROOT}/src/train/config/config.toml"
-RELIAB_MAT = "/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/TVSD/monkeyF/THINGS_normMUA_F.mat"
+RAW_PATH = f"{path_config.TEST_DATA_ROOT}/{MONKEY_ID}/test_trials_full_data_{MONKEY_ID}.pkl"
+TOML_PATH = path_config.CHANNEL_MAP_TOML_PATH
+RELIAB_MAT = f"{path_config.TVSD_ROOT}/monkeyF/THINGS_normMUA_F.mat"
 BASELINE_START, BASELINE_END = 0, 100
 N_REPS, N_IMAGES = 30, 100
 

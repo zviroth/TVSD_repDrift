@@ -22,6 +22,8 @@ Output:
 Usage:
   python data_loader_from_raw.py
 """
+import os
+import sys
 from pathlib import Path
 import copy
 import pickle
@@ -31,6 +33,11 @@ from tqdm import tqdm
 from core.runtime import runtime
 from core import constants
 from data.databuilder import DataBuilder
+
+# Bootstrap: this file lives 1 level under RD_analysis/ (preprocessing/), so
+# add RD_analysis/ to sys.path to import the plain, top-level path_config.
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import path_config
 
 def save_pickle(data, out_path: Path):
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -83,8 +90,8 @@ def generate_sliding_region_windows(original_duration, window_size, step_size):
 def main():
     #1. load raw MUA
     monkey_ID = "monkey_N"
-    raw_path = f"/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/test_data/{monkey_ID}/test_trials_full_data_{monkey_ID}.pkl"
-    out_dir = Path(f"/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/test_data/{monkey_ID}")
+    raw_path = f"{path_config.TEST_DATA_ROOT}/{monkey_ID}/test_trials_full_data_{monkey_ID}.pkl"
+    out_dir = Path(f"{path_config.TEST_DATA_ROOT}/{monkey_ID}")
     raw = DataBuilder.load_raw_data(raw_path = raw_path)  # override the paths. monkeyN already dropped the 64 bad channels
     # print("shape of raw data: ", type(raw), len(raw), np.array(raw).shape, np.array(raw[0]['mua']).shape, raw[0].keys()) #3000, dict_keys(['allmat_row', 'stimulus_id', 'mua']
     
@@ -177,7 +184,7 @@ def main():
     norm_mode_tag = norm_mode  # overridden below for 'per-rep' to record which reference window was used
     #Perform Z-scoring for each time window settings. here outputs still have temporal axis(300)
     if norm_mode == 'per-day':
-        DataBuilder.build_original_zscore(base_data_normalized, region_windows={1: original_duration['V1'], 2: original_duration['V4'], 3: original_duration['IT']}, mode="exact_article", save_flag=False, output_pkl=f"/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/test_data/{monkey_ID}/inspect_data/{monkey_ID}_zscore_exact_article.pkl")
+        DataBuilder.build_original_zscore(base_data_normalized, region_windows={1: original_duration['V1'], 2: original_duration['V4'], 3: original_duration['IT']}, mode="exact_article", save_flag=False, output_pkl=f"{path_config.TEST_DATA_ROOT}/{monkey_ID}/inspect_data/{monkey_ID}_zscore_exact_article.pkl")
     elif norm_mode == 'per-rep':
         # Stats computed per electrode from normalization_duration_baseline above
         # (either the shared 0-100ms pre-stimulus baseline, or each region's own
@@ -253,7 +260,7 @@ def main():
         print(f"[debug] - {region_windows} - {np.array(mean_mua).shape}")
         results.append({'region_windows': region_windows, 'test_MUA_reps': mean_mua})
     
-    out_dir = Path("/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/test_data/validated_data")
+    out_dir = Path(f"{path_config.TEST_DATA_ROOT}/validated_data")
 
     #[Option] full sliding window output path - matches the filename pattern
     # analysis_vec_modes.toml / analysis_rdm_modes.toml's full_sliding_window

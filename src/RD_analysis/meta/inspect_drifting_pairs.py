@@ -2,8 +2,14 @@ import pickle
 import matplotlib.pyplot as plt
 import numpy as np
 import os
+import sys
 from matplotlib.lines import Line2D
 from collections import defaultdict
+
+# Bootstrap: this file lives 1 level under RD_analysis/ (meta/), so add
+# RD_analysis/ to sys.path to import the plain, top-level path_config.
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import path_config
 
 # --- 1. Import Internal Functions (Required for Heatmap) ---
 try:
@@ -18,14 +24,14 @@ except ImportError:
 
 # --- 2. Configuration ---
 # Toggle between 'no-window' and 'sliding'
-DATA_MODE = 'sliding-window'  
+DATA_MODE = 'sliding-window'
 
 if DATA_MODE == 'no-window':
-    PKL_PATH = "/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis/no-window/rdm/analyzed_rdm_sum_FN.pkl"
-    SAVE_DIR = "/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis/no-window/rdm/subtraction_plots"
+    PKL_PATH = f"{path_config.DATA_ROOT}/analysis/no-window/rdm/analyzed_rdm_sum_FN.pkl"
+    SAVE_DIR = f"{path_config.DATA_ROOT}/analysis/no-window/rdm/subtraction_plots"
 else:
-    PKL_PATH = "/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis/sliding_rdm/analyzed_rdm_sum_30_10_FN.pkl"
-    SAVE_DIR = "/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis/sliding_rdm/subtraction_plots"
+    PKL_PATH = f"{path_config.DATA_ROOT}/analysis/sliding_rdm/analyzed_rdm_sum_30_10_FN.pkl"
+    SAVE_DIR = f"{path_config.DATA_ROOT}/analysis/sliding_rdm/subtraction_plots"
 
 TARGET_ROIS = ['V1', 'V4', 'IT']
 COLORS = {'F': '#1f77b4', 'N': '#ff7f0e'}  
