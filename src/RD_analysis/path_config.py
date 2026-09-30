@@ -41,5 +41,11 @@ MUA_ANALYSIS_ROOT = PATHS["mua_analysis_root"]
 DATA_ROOT = PATHS["data_root"]
 TEST_DATA_ROOT = PATHS["test_data_root"]
 TVSD_ROOT = PATHS["tvsd_root"]
-DIMCONN_ROOT = PATHS["dimconn_root"]
 CHANNEL_MAP_TOML_PATH = PATHS["channel_map_toml_path"]
+
+# Fixed location within this repo (not machine-specific, so not in
+# paths.toml): the trimmed core/data packages that used to be imported from
+# the external Dimensionality-and-Connectivity-TVSD repo now live here.
+# sys.path.insert(0, PREPROCESSING_ROOT) makes `core`/`data` resolve as
+# top-level packages from there, same as the external repo used to provide.
+PREPROCESSING_ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "preprocessing")

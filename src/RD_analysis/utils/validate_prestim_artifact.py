@@ -34,9 +34,8 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import path_config
 
-DIMCONN = path_config.DIMCONN_ROOT
 MUA_ROOT = path_config.MUA_ANALYSIS_ROOT
-sys.path.insert(0, DIMCONN)
+sys.path.insert(0, path_config.PREPROCESSING_ROOT)
 sys.path.insert(0, MUA_ROOT)
 
 from core.runtime import runtime

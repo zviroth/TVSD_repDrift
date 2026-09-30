@@ -25,7 +25,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import path_config
 
-sys.path.insert(0, path_config.DIMCONN_ROOT)
+sys.path.insert(0, path_config.PREPROCESSING_ROOT)
 sys.path.insert(0, path_config.MUA_ANALYSIS_ROOT)
 from core.runtime import runtime
 from core import constants

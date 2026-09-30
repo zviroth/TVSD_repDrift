@@ -12,7 +12,7 @@
 # {rdm_metric} {rdm_compare_mode} {rdm_mode}
 # plus the machine-specific root paths from configs/paths.toml:
 # {project_root} {mua_analysis_root} {data_root} {test_data_root} {tvsd_root}
-# {dimconn_root} {channel_map_toml_path}
+# {channel_map_toml_path}
 # (a template only needs to use the placeholders it actually needs; to point
 # this codebase at a different machine, edit configs/paths.toml, not this file).
 

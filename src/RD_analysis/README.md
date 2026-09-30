@@ -25,7 +25,11 @@ it, e.g. `data_root = {project_root}/Data`.
 | `TVSD/` | Raw TVSD dataset release, from the lab's data share | `stim_imgs_info.mat`, `monkeyF/THINGS_normMUA_F.mat`, `monkeyN/THINGS_normMUA_N.mat` |
 | `test_data/` | Raw per-trial MUA data, from the lab's data share (input to `preprocessing/data_loader_from_raw.py`, which also writes its outputs back here) | `monkey_F/test_trials_full_data_monkey_F.pkl`, `monkey_N/test_trials_full_data_monkey_N.pkl`, `monkey_F/1024chns_mapping_20220105.mat`, `monkey_N/1024chns_mapping_20220105.mat` |
 | `Data/` | Analysis outputs (figures, result pickles, logs) | Nothing — created automatically by the analysis scripts |
-| `Dimensionality-and-Connectivity-TVSD/` | *(optional)* external reference repo | Only needed to run 4 diagnostic scripts in `utils/` (`validate_day_confound.py`, `validate_prestim_artifact.py`, `analysis_within_day_drift.py`, `validate_perimage_leakage.py`) — everything else in `RD_analysis` is self-contained and doesn't need it |
+
+`RD_analysis` no longer needs the external `Dimensionality-and-Connectivity-TVSD`
+repo at all — everything it used to provide (`core/`, `data/databuilder.py`)
+is copied into `preprocessing/` (see below), including for the `utils/`
+diagnostic scripts.
 
 See the comments at the top of `configs/paths.toml` for the same breakdown,
 and `path_config.py` for how it's loaded (every script that needs a path
@@ -103,11 +107,13 @@ A self-contained copy of `data_loader_from_raw.py` and `make_dummy_mua.py` from 
 
 Two working directories are both supported for the files below (I added fallback imports so either works): run from **`MUA_analysis/`** (module paths start with `src.RD_analysis...`) or from its **parent directory** (module paths start with `MUA_analysis.src.RD_analysis...`). The examples below assume `MUA_analysis/` as the working directory, matching `analysis.sh`.
 
-**1. Build the sliding-window normalized MUA data** (in the sibling `Dimensionality-and-Connectivity-TVSD` repo):
+**1. Build the sliding-window normalized MUA data:**
 ```bash
-python Dimensionality-and-Connectivity-TVSD/data_loader_from_raw.py
+python src/RD_analysis/preprocessing/data_loader_from_raw.py
 ```
-Produces a pickle like `sliding_norm_ori_window_monkey_F_per-rep-baseline0-100_30_10.pkl`.
+Produces a pickle like `full_sliding_window_monkey_F_per-rep-baseline0-100_30_10.pkl`
+(or `no_sliding_window_ori_window_monkey_F_per-rep-baseline0-100.pkl`, depending
+on which option is active in its `main()` — see the script itself).
 
 **2. Run the main PV/TV and RDM analyses:**
 ```bash
@@ -126,7 +132,7 @@ python src/RD_analysis/utils/validate_perimage_leakage.py   # no __main__ guard 
 
 **4. Synthetic ground-truth validation** (confirms the correlation/permutation-test code itself is correct):
 ```bash
-python Dimensionality-and-Connectivity-TVSD/make_dummy_mua.py \
+python src/RD_analysis/preprocessing/make_dummy_mua.py \
   --input <sliding-window pickle from step 1> \
   --output <dummy output path> \
   --mode signal_noise --profile --peak-time 70 --half-width 20 \

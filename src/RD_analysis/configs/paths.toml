@@ -39,15 +39,10 @@
 #                             scripts (os.makedirs) - do not need to create
 #                             this yourself or put anything in it.
 #
-#   Dimensionality-and-Connectivity-TVSD/   OPTIONAL external reference repo.
-#                             Only needed to run the diagnostic scripts in
-#                             utils/ (validate_day_confound.py,
-#                             validate_prestim_artifact.py,
-#                             analysis_within_day_drift.py,
-#                             validate_perimage_leakage.py) - everything else
-#                             in RD_analysis (preprocessing/, analysis_vec.py,
-#                             analysis_rdm.py, meta/) is fully self-contained
-#                             and does not need this directory at all.
+# Note: RD_analysis no longer needs the external Dimensionality-and-
+# Connectivity-TVSD repo at all. Everything it used to provide (core/,
+# data/databuilder.py) has been copied into preprocessing/ - see
+# path_config.py's PREPROCESSING_ROOT.
 # ============================================================================
 
 [paths]
@@ -60,5 +55,4 @@ mua_analysis_root = "{project_root}/MUA_analysis"
 data_root = "{project_root}/Data"
 test_data_root = "{project_root}/test_data"
 tvsd_root = "{project_root}/TVSD"
-dimconn_root = "{project_root}/Dimensionality-and-Connectivity-TVSD"
 channel_map_toml_path = "{mua_analysis_root}/src/train/config/config.toml"
