@@ -12,11 +12,24 @@ Every path used anywhere in `RD_analysis` (data locations, output
 directories, the raw TVSD dataset, etc.) is derived from a single file:
 **`configs/paths.toml`**. To run this codebase on a new machine, edit only
 that file's `project_root` to point at your own copy of the `TVSD_analysis`
-project directory (the one containing `MUA_analysis/`, `Data/`, `test_data/`,
-and `TVSD/`) — nothing else in this codebase needs to change. See the
-comments in `configs/paths.toml` for the expected directory layout, and
-`path_config.py` for how it's loaded (every script that needs a path imports
-that module rather than hardcoding one).
+project directory — nothing else in this codebase needs to change.
+`project_root` is the **parent** of `MUA_analysis/` (this repo), not
+`MUA_analysis/` itself. Every other path (`path_config.py`) is derived from
+it, e.g. `data_root = {project_root}/Data`.
+
+`project_root` needs to contain:
+
+| Subdirectory | What it is | Files you need to put there |
+|---|---|---|
+| `MUA_analysis/` | This codebase | (what you were given/cloned) |
+| `TVSD/` | Raw TVSD dataset release, from the lab's data share | `stim_imgs_info.mat`, `monkeyF/THINGS_normMUA_F.mat`, `monkeyN/THINGS_normMUA_N.mat` |
+| `test_data/` | Raw per-trial MUA data, from the lab's data share (input to `preprocessing/data_loader_from_raw.py`, which also writes its outputs back here) | `monkey_F/test_trials_full_data_monkey_F.pkl`, `monkey_N/test_trials_full_data_monkey_N.pkl`, `monkey_F/1024chns_mapping_20220105.mat`, `monkey_N/1024chns_mapping_20220105.mat` |
+| `Data/` | Analysis outputs (figures, result pickles, logs) | Nothing — created automatically by the analysis scripts |
+| `Dimensionality-and-Connectivity-TVSD/` | *(optional)* external reference repo | Only needed to run 4 diagnostic scripts in `utils/` (`validate_day_confound.py`, `validate_prestim_artifact.py`, `analysis_within_day_drift.py`, `validate_perimage_leakage.py`) — everything else in `RD_analysis` is self-contained and doesn't need it |
+
+See the comments at the top of `configs/paths.toml` for the same breakdown,
+and `path_config.py` for how it's loaded (every script that needs a path
+imports that module rather than hardcoding one).
 
 ## Directory structure
 

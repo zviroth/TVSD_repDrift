@@ -62,6 +62,7 @@ as running the original in `Dimensionality-and-Connectivity-TVSD`, and
 import resolves to the correct, working function.
 
 **Output paths are unchanged from the originals** — both scripts still write to the
-same external data locations under
-`/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/test_data/...`
-(hardcoded in `data_loader_from_raw.py`'s `main()`, same as before relocation).
+same `test_data/...` locations as before relocation. That root is no longer
+hardcoded, though: it now comes from `../path_config.py` (`TEST_DATA_ROOT`,
+loaded from `../configs/paths.toml`) — see the "Setup" section of
+[`../README.md`](../README.md) to point it at your own machine.

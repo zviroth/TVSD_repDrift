@@ -1,20 +1,53 @@
 # ============================================================================
 # Central path configuration for the RD_analysis pipeline.
 #
-# To run this codebase on a different machine, edit ONLY `project_root`
-# below to point at your own copy of the TVSD_analysis project directory.
-# Every other path used anywhere in RD_analysis (all other configs/scripts)
-# is derived from this one value via path_config.py - nothing else needs
-# to change.
+# WHAT THIS FILE IS
+# `project_root` below is the top-level project folder shared by everyone
+# working on this analysis (e.g. synced via Dropbox, or copied onto a new
+# machine/drive). It is the parent of MUA_analysis/ - NOT MUA_analysis/
+# itself. To run this codebase on a different machine, edit ONLY that one
+# line to point at your own copy of this folder. Every other path used
+# anywhere in RD_analysis (all other configs/scripts) is derived from it via
+# path_config.py - nothing else in the codebase needs to change.
 #
-# Expected directory layout under project_root:
-#   MUA_analysis/                           <- this codebase
-#   Data/                                   <- analysis outputs
-#   test_data/                              <- preprocessed MUA data
-#   TVSD/                                   <- raw TVSD dataset (.mat files)
-#   Dimensionality-and-Connectivity-TVSD/   <- (optional) external reference
-#                                               repo, only needed by a few
-#                                               utils/*.py diagnostic scripts
+# WHAT MUST EXIST UNDER project_root, AND WHICH FILES TO COPY THERE
+#
+#   MUA_analysis/            This codebase (what you were given / cloned).
+#
+#   TVSD/                    The raw TVSD dataset release. Get this from the
+#                             lab's data share; copy it in as-is. Required
+#                             files (paths relative to TVSD/):
+#                               stim_imgs_info.mat
+#                               monkeyF/THINGS_normMUA_F.mat
+#                               monkeyN/THINGS_normMUA_N.mat
+#
+#   test_data/                Preprocessed / raw-trial MUA data (input to
+#                             preprocessing/data_loader_from_raw.py). Get
+#                             this from the lab's data share too. Required
+#                             files per monkey (paths relative to test_data/):
+#                               monkey_F/test_trials_full_data_monkey_F.pkl
+#                               monkey_N/test_trials_full_data_monkey_N.pkl
+#                               monkey_F/1024chns_mapping_20220105.mat
+#                               monkey_N/1024chns_mapping_20220105.mat
+#                             (data_loader_from_raw.py also WRITES its
+#                             normalized/preprocessed outputs back into this
+#                             same directory - it doesn't need to be empty,
+#                             just contain the 4 files above to start from.)
+#
+#   Data/                     Analysis outputs (figures, result pickles,
+#                             logs). Created automatically by the analysis
+#                             scripts (os.makedirs) - do not need to create
+#                             this yourself or put anything in it.
+#
+#   Dimensionality-and-Connectivity-TVSD/   OPTIONAL external reference repo.
+#                             Only needed to run the diagnostic scripts in
+#                             utils/ (validate_day_confound.py,
+#                             validate_prestim_artifact.py,
+#                             analysis_within_day_drift.py,
+#                             validate_perimage_leakage.py) - everything else
+#                             in RD_analysis (preprocessing/, analysis_vec.py,
+#                             analysis_rdm.py, meta/) is fully self-contained
+#                             and does not need this directory at all.
 # ============================================================================
 
 [paths]
