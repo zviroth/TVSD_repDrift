@@ -25,13 +25,10 @@ To quantify the stability of neural activity, the codebase computes three comple
 
 **1. Build the sliding-window normalized data:**
 ```bash
-# 0. Download all the data
-pip install -U huggingface_hub
-hf auth xxx
-hf download xxx
+# 0. Download the data from the lab's HDD.
 
 # 1. preprocess the data
-python Dimensionality-and-Connectivity-TVSD/data_loader_from_raw.py
+python src/RD_analysis/preprocessing/data_loader_from_raw.py
 
 # 2. Run the PV, TV, and RDM analyses:
 # The --mode argument selects which data variant to run (e.g., no_window for the fixed window, or full_sliding_window for the sliding-window analysis).

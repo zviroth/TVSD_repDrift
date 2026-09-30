@@ -221,7 +221,7 @@ if __name__ == "__main__":
                 norm_mode=norm_mode
             )
 
-    out_pkl = mode_cfg["out_pkl"].format(window_size=window_size, step_size=step_size, dummy_tag=dummy_tag)
+    out_pkl = mode_cfg["out_pkl"].format(window_size=window_size, step_size=step_size, dummy_tag=dummy_tag, norm_mode=norm_mode)
 
     with open(out_pkl, 'wb') as f:
         pickle.dump(analyzed_vec_sums, f)

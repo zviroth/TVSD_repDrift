@@ -34,6 +34,21 @@ save_path_pv = "/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/D
 save_path_tv = "/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis_validated/sliding_vecs/perm/TV_perm_{vec_mode}_{monkey}_{norm_mode}.png"
 out_pkl = "/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis_validated/sliding_vecs/analyzed_vec_sum_{window_size}_{step_size}_FN.pkl"
 
+# --- full sliding-window data, per-ROI evoked-window normalization (V1:125-225, V4:150-250, IT:175-275) ---
+# Normalizes each region using that SAME region's own evoked window, instead of
+# the shared 0-100ms pre-stimulus baseline used by full_sliding_window above.
+# out_pkl includes {norm_mode} (unlike full_sliding_window's) so it doesn't
+# collide with that mode's output file.
+[full_sliding_window_evoked_norm]
+monkeys = [["F", "per-rep-evoked"], ["N", "per-rep-evoked"]]
+window_size = 30
+step_size = 10
+processed_data_path = "/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/test_data/validated_data/full_sliding_window_monkey_{monkey}_{norm_mode}_{window_size}_{step_size}.pkl"
+save_path = "/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis_validated/sliding_vecs/{window_size}_{step_size}/vec_analysis_{monkey}_{norm_mode}_window{window_id}.png"
+save_path_pv = "/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis/sliding_vecs/{window_size}_{step_size}/perm/PV_perm_{vec_mode}_{monkey}_{norm_mode}.png"
+save_path_tv = "/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis_validated/sliding_vecs/perm/TV_perm_{vec_mode}_{monkey}_{norm_mode}.png"
+out_pkl = "/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis_validated/sliding_vecs/analyzed_vec_sum_{window_size}_{step_size}_{norm_mode}_FN.pkl"
+
 # --- single fixed window matching the article's per-ROI evoked window (no sliding) ---
 [no_window]
 monkeys = [["F", "per-rep-baseline0-100"], ["N", "per-rep-baseline0-100"]]
@@ -44,6 +59,20 @@ save_path = "//Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Dat
 save_path_pv = "/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis_validated/no-window/vecs/perm/PV_perm_{vec_mode}_{monkey}_{norm_mode}.png"
 save_path_tv = "/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis_validated/no-window/vecs/perm/TV_perm_{vec_mode}_{monkey}_{norm_mode}.png"
 out_pkl = "/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis_validated/no-window/vecs/analyzed_vec_sum_FN.pkl"
+
+# --- single fixed window matching the article's per-ROI evoked window (no sliding),
+# per-ROI evoked-window normalization (same normalization as full_sliding_window_evoked_norm) ---
+# out_pkl/save_path*/processed_data_path all include {norm_mode} so they don't
+# collide with no_window's (baseline0-100) output files above.
+[no_window_evoked_norm]
+monkeys = [["F", "per-rep-evoked"], ["N", "per-rep-evoked"]]
+window_size = 30
+step_size = 10
+processed_data_path = "/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/test_data/validated_data/no_sliding_window_ori_window_monkey_{monkey}_{norm_mode}.pkl"
+save_path = "/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis_validated/no-window/vecs/vec_analysis_{monkey}_{norm_mode}_window{window_id}.png"
+save_path_pv = "/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis_validated/no-window/vecs/perm/PV_perm_{vec_mode}_{monkey}_{norm_mode}.png"
+save_path_tv = "/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis_validated/no-window/vecs/perm/TV_perm_{vec_mode}_{monkey}_{norm_mode}.png"
+out_pkl = "/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis_validated/no-window/vecs/analyzed_vec_sum_{norm_mode}_FN.pkl"
 
 # --- synthetic ground-truth data: pure random noise (null check) ---
 [dummy1]

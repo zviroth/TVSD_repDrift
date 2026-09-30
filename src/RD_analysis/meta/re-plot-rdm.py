@@ -4,7 +4,10 @@ import numpy as np
 import os
 from collections import defaultdict
 
-from asterisk_summary import draw_asterisk_summary, condition_legend_handles, summary_figure_height
+from asterisk_summary import (
+    draw_asterisk_summary, summary_figure_height,
+    monkey_legend_handles, condition_patch_handles,
+)
 
 # --- Configuration ---
 PKL_PATH = '/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis_validated/sliding_rdm/analyzed_rdm_sum_per_image_30_10_FN.pkl'
@@ -140,8 +143,9 @@ def _draw_row(axes_row, rois_data, row_label, is_euclidean_compare, show_col_tit
     y_unit = 'Euclidean Distance' if is_euclidean_compare else 'Correlation'
     axes_row[0].set_ylabel(f"{row_label}\n{y_unit}", fontsize=12)
 
-def plot_combined_monkeys():
-    structured_data = load_and_restructure_data(PKL_PATH)
+def plot_combined_monkeys(pkl_path=PKL_PATH, save_dir=SAVE_DIR):
+    os.makedirs(save_dir, exist_ok=True)
+    structured_data = load_and_restructure_data(pkl_path)
 
     if not structured_data:
         print("Error: No data was successfully parsed. Check your pickle file structure.")
@@ -183,20 +187,25 @@ def plot_combined_monkeys():
                      fontsize=16, fontweight='bold', y=1.02)
 
         plt.subplots_adjust(wspace=0.25, hspace=0.35)
-        save_path = os.path.join(SAVE_DIR, f"Combined_RDM_Built{metric_label}.png")
+        save_path = os.path.join(save_dir, f"Combined_RDM_Built{metric_label}.png")
         plt.savefig(save_path, bbox_inches='tight', dpi=300)
         plt.close(fig)
         print(f"Saved: {save_path}")
 
 
-def plot_asterisk_summary_only():
+def plot_asterisk_summary_only(pkl_path=PKL_PATH, save_dir=SAVE_DIR):
     """Standalone, taller asterisk-summary figure: all 4 RDM settings, both
     monkeys, one column per ROI. Saved separately from the full line-plot
     figures above so those keep showing their original content unchanged.
 
+    Asterisks are colored by monkey (blue F / orange N, matching the main
+    line-plot figures); each RDM setting is shown via a colored background
+    band behind its row-pair.
+
     Generates 3 figures total: both monkeys combined, monkey F only, and
     monkey N only."""
-    structured_data = load_and_restructure_data(PKL_PATH)
+    os.makedirs(save_dir, exist_ok=True)
+    structured_data = load_and_restructure_data(pkl_path)
 
     if not structured_data:
         print("Error: No data was successfully parsed. Check your pickle file structure.")
@@ -234,7 +243,7 @@ def plot_asterisk_summary_only():
                     },
                 })
             kwargs = {} if condition_group_gap is None else {'condition_group_gap': condition_group_gap}
-            draw_asterisk_summary(ax_sum, conditions, STEP_SIZE, monkeys=monkeys, **kwargs)
+            draw_asterisk_summary(ax_sum, conditions, STEP_SIZE, monkeys=monkeys, monkey_colors=COLORS, **kwargs)
             ax_sum.set_title(roi, fontweight='bold', fontsize=14)
 
         # Fixed inches-below-the-figure offset (not a flat figure-fraction) so
@@ -243,23 +252,33 @@ def plot_asterisk_summary_only():
         bottom_offset = -0.35 / height
 
         ribbon_text = "* p < 0.05   |   ** p < 0.01   |   *** p < 0.001"
-        fig.text(0.35, bottom_offset, ribbon_text, ha='center', va='center', fontsize=13,
+        fig.text(0.25, bottom_offset, ribbon_text, ha='center', va='center', fontsize=13,
                  bbox=dict(boxstyle="round,pad=0.4", facecolor="white", edgecolor="gray", alpha=0.8))
 
-        cond_handles, cond_labels = condition_legend_handles(conditions)
-        fig.legend(cond_handles, cond_labels, loc='center', bbox_to_anchor=(0.68, bottom_offset), ncol=2,
-                   fontsize=11, frameon=True, edgecolor="gray", borderpad=0.5,
-                   title="Asterisk-summary condition colors")
+        m_handles, m_labels = monkey_legend_handles(monkeys, monkey_colors=COLORS)
+        c_handles, c_labels = condition_patch_handles(conditions)
+        leg1 = fig.legend(m_handles, m_labels, loc='center', bbox_to_anchor=(0.5, bottom_offset), ncol=len(m_labels),
+                           fontsize=12, frameon=True, edgecolor="gray", borderpad=0.5, title="Monkey")
+        fig.add_artist(leg1)
+        fig.legend(c_handles, c_labels, loc='center', bbox_to_anchor=(0.85, bottom_offset), ncol=2,
+                   fontsize=10, frameon=True, edgecolor="gray", borderpad=0.5,
+                   title="Condition (background)")
 
         fig.suptitle(f"RDM Significance Summary Over Time ({title_suffix})", fontsize=16, fontweight='bold', y=1.02)
 
         plt.subplots_adjust(wspace=0.25)
-        save_path = os.path.join(SAVE_DIR, f"Asterisk_Summary_RDM{file_suffix}.png")
+        save_path = os.path.join(save_dir, f"Asterisk_Summary_RDM{file_suffix}.png")
         plt.savefig(save_path, bbox_inches='tight', dpi=300)
         plt.close(fig)
         print(f"Saved: {save_path}")
 
 
 if __name__ == "__main__":
-    plot_combined_monkeys()
-    plot_asterisk_summary_only()
+    import argparse
+    parser = argparse.ArgumentParser(description="Re-plot combined RDM sliding-window figures + asterisk summaries.")
+    parser.add_argument("--pkl-path", default=PKL_PATH, help="analyzed_rdm_sum_*.pkl to load (default: baseline0-100 result).")
+    parser.add_argument("--save-dir", default=SAVE_DIR, help="Directory to save figures into (default: baseline0-100 combined_plots dir).")
+    args = parser.parse_args()
+
+    plot_combined_monkeys(args.pkl_path, args.save_dir)
+    plot_asterisk_summary_only(args.pkl_path, args.save_dir)

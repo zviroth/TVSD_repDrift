@@ -82,14 +82,18 @@ def generate_sliding_region_windows(original_duration, window_size, step_size):
 
 def main():
     #1. load raw MUA
-    monkey_ID = "monkey_F"
+    monkey_ID = "monkey_N"
     raw_path = f"/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/test_data/{monkey_ID}/test_trials_full_data_{monkey_ID}.pkl"
     out_dir = Path(f"/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/test_data/{monkey_ID}")
     raw = DataBuilder.load_raw_data(raw_path = raw_path)  # override the paths. monkeyN already dropped the 64 bad channels
     # print("shape of raw data: ", type(raw), len(raw), np.array(raw).shape, np.array(raw[0]['mua']).shape, raw[0].keys()) #3000, dict_keys(['allmat_row', 'stimulus_id', 'mua']
     
     #2. Define the original time windows for each region
-    original_duration = {
+    # Full peri-stimulus range - base range for the sliding-window generation
+    # below (matches the existing full_sliding_window_*_baseline0-100_30_10.pkl,
+    # which uses the SAME (start,end) for all 3 regions at each step, i.e. this
+    # range, not the per-region evoked window).
+    full_range_duration = {
         'V1': (0, 300),
         'V4': (0, 300),
         'IT': (0, 300)
@@ -102,10 +106,21 @@ def main():
         'IT': (175, 275)
     }
 
+    #[Option] pre-stimulus baseline normalization reference (previously active;
+    # used for the existing *_per-rep-baseline0-100_*.pkl files)
+    # normalization_duration_baseline = {
+    #     1: (0, 100),
+    #     2: (0, 100),
+    #     3: (0, 100)
+    # }
+
+    # [Active] per-ROI evoked-window normalization reference: normalize each
+    # region using that SAME region's own evoked window (original_duration
+    # above), instead of the shared 0-100ms pre-stimulus baseline.
     normalization_duration_baseline = {
-        1: (0, 100),
-        2: (0, 100),
-        3: (0, 100)
+        1: original_duration['V1'],
+        2: original_duration['V4'],
+        3: original_duration['IT'],
     }
 
     #[Option] manual windows
@@ -120,18 +135,22 @@ def main():
     # manipulated_durations = generate_custom_region_windows(original_duration, num_splits)
 
     REGION_WINDOWS_LIST = []
-    # Original window
+
+    # [Active] Original (single, non-sliding) window per ROI - the article's
+    # per-ROI evoked window itself, analyzed as one fixed window (no sliding).
     REGION_WINDOWS_LIST.append({
         1: original_duration['V1'],
         2: original_duration['V4'],
         3: original_duration['IT']
     })
 
-
-    #[Option] sliding window
-    # window_size = 30
-    # step_size = 10
-    # manipulated_durations = generate_sliding_region_windows(original_duration, window_size=window_size, step_size=step_size)
+    #[Option] sliding window: 30ms window / 10ms step across the full 0-300ms
+    # range, same (start,end) for all 3 regions at each step - matches the
+    # window configuration already used for the existing
+    # full_sliding_window_*_baseline0-100_30_10.pkl files.
+    window_size = 30
+    step_size = 10
+    # manipulated_durations = generate_sliding_region_windows(full_range_duration, window_size=window_size, step_size=step_size)
     # num_splits = len(manipulated_durations['V1']) + 1
     # for idx in range(num_splits - 1):
     #     REGION_WINDOWS_LIST.append({ #simple order based conbination -> it has the length of num_splits-1
@@ -158,13 +177,19 @@ def main():
     norm_mode_tag = norm_mode  # overridden below for 'per-rep' to record which reference window was used
     #Perform Z-scoring for each time window settings. here outputs still have temporal axis(300)
     if norm_mode == 'per-day':
-        DataBuilder.build_original_zscore(base_data_normalized, region_windows=REGION_WINDOWS_LIST[0], mode="exact_article", save_flag=False, output_pkl=f"/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/test_data/{monkey_ID}/inspect_data/{monkey_ID}_zscore_exact_article.pkl")
+        DataBuilder.build_original_zscore(base_data_normalized, region_windows={1: original_duration['V1'], 2: original_duration['V4'], 3: original_duration['IT']}, mode="exact_article", save_flag=False, output_pkl=f"/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/test_data/{monkey_ID}/inspect_data/{monkey_ID}_zscore_exact_article.pkl")
     elif norm_mode == 'per-rep':
-        # Stats computed from the 0-100ms pre-stimulus baseline, pooled over all 100 images
-        # in the repetition block (per electrode) - not from each trial's own evoked window.
+        # Stats computed per electrode from normalization_duration_baseline above
+        # (either the shared 0-100ms pre-stimulus baseline, or each region's own
+        # evoked window - whichever is active above) - not from each trial's own
+        # evoked window (that's build_per_image_zscore, below).
         DataBuilder.build_repetition_zscore(base_data_normalized, region_windows=normalization_duration_baseline, save_flag=False)
-        _ref_s, _ref_e = normalization_duration_baseline[1]
-        norm_mode_tag = f"{norm_mode}-baseline{_ref_s}-{_ref_e}"  # e.g. 'per-rep-baseline0-100'
+        _windows = set(normalization_duration_baseline.values())
+        if len(_windows) == 1:
+            _ref_s, _ref_e = next(iter(_windows))
+            norm_mode_tag = f"{norm_mode}-baseline{_ref_s}-{_ref_e}"  # e.g. 'per-rep-baseline0-100'
+        else:
+            norm_mode_tag = f"{norm_mode}-evoked"  # per-ROI evoked window (V1:125-225, V4:150-250, IT:175-275)
     elif norm_mode == 'per-image':
         # THIS CALLS YOUR NEW FUNCTION!
         DataBuilder.build_per_image_zscore(base_data_normalized, region_windows=normalization_duration_baseline, save_flag=False)
@@ -230,9 +255,14 @@ def main():
     
     out_dir = Path("/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/test_data/validated_data")
 
-    #full sliding window output path
-    # out_path = out_dir / f"inspect_data/sliding_norm_ori_window_{monkey_ID}_{norm_mode_tag}_{window_size}_{step_size}.pkl"
-    #no sliding window output path
+    #[Option] full sliding window output path - matches the filename pattern
+    # analysis_vec_modes.toml / analysis_rdm_modes.toml's full_sliding_window
+    # mode expects: full_sliding_window_monkey_{monkey}_{norm_mode}_{window_size}_{step_size}.pkl
+    # (monkey_ID already contains "monkey_", e.g. "monkey_F" -> no extra "monkey_" prefix here)
+    # out_path = out_dir / f"full_sliding_window_{monkey_ID}_{norm_mode_tag}_{window_size}_{step_size}.pkl"
+    # [Active] no sliding window output path - matches the filename pattern
+    # analysis_vec_modes.toml / analysis_rdm_modes.toml's no_window mode expects:
+    # no_sliding_window_ori_window_monkey_{monkey}_{norm_mode}.pkl
     out_path = out_dir / f"no_sliding_window_ori_window_{monkey_ID}_{norm_mode_tag}.pkl"
 
     save_pickle(results, out_path)

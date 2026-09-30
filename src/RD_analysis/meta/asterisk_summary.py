@@ -1,6 +1,6 @@
 """
-Shared helper for drawing a compact, condition-colored significance summary
-panel underneath a sliding-window stability plot.
+Shared helper for drawing a compact significance summary panel underneath a
+sliding-window stability plot.
 
 Used by re-plot-vec.py (conditions = PV vs TV) and re-plot-rdm.py (conditions
 = the 4 RDM build-metric / compare-mode combinations), so every combined
@@ -8,31 +8,45 @@ sliding-window figure gets one extra row of subplots (one per ROI) showing,
 at a glance, which condition(s) were significant at which time window, for
 each monkey.
 
+Coloring scheme:
+- Asterisks are colored by monkey (blue F / orange N), matching the main
+  line-plot figures.
+- Each condition gets two stacked rows (monkey F above monkey N), grouped by
+  a light background band drawn in the condition's own color.
+
 Layout:
-- Each condition gets two stacked rows (monkey F above monkey N), both drawn
-  in the condition's color. Monkey F is drawn solid; monkey N is drawn at
-  reduced alpha, so the two stay visually distinguishable without needing a
-  second color axis (color is reserved for "condition", per the request).
 - Below the stacked asterisk rows, a plain timeline marks the pre-stimulus
   period in grey, the post-onset period in blue, and the exact stimulus
   onset time with a red arrow.
-- Row y-ticks are just "F"/"N" (colored to match their condition); the
-  condition -> color mapping itself is meant to be shown once, in a shared
-  legend built via `condition_legend_handles()` below, rather than repeated
-  as inline text on every ROI panel (which overlaps the asterisks when the
-  condition labels are long).
+- Row y-ticks are just "F"/"N", colored by monkey. The monkey -> color and
+  condition -> color mappings are each meant to be shown once, in shared
+  legends built via `monkey_legend_handles()` / `condition_patch_handles()`
+  below, rather than repeated as inline text on every ROI panel (which
+  overlaps the asterisks when labels are long).
 """
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
+from matplotlib.patches import Patch
 
 
-def condition_legend_handles(conditions):
-    """Build (handles, labels) for a shared legend mapping condition -> color."""
+# Matches the COLORS dict used for monkey lines in re-plot-vec.py / re-plot-rdm.py.
+DEFAULT_MONKEY_COLORS = {'F': '#1f77b4', 'N': '#ff7f0e'}  # Blue for F, Orange for N
+
+
+def monkey_legend_handles(monkeys, monkey_colors=DEFAULT_MONKEY_COLORS):
+    """Build (handles, labels) for a legend mapping monkey -> color."""
     handles = [
         Line2D([0], [0], marker='*', linestyle='None', markersize=14,
-               color=cond['color'], markerfacecolor=cond['color'])
-        for cond in conditions
+               color=monkey_colors[m], markerfacecolor=monkey_colors[m])
+        for m in monkeys
     ]
+    labels = [f'Monkey {m}' for m in monkeys]
+    return handles, labels
+
+
+def condition_patch_handles(conditions):
+    """Build (handles, labels) for a legend mapping condition -> background color."""
+    handles = [Patch(facecolor=cond['color'], edgecolor='none', alpha=0.25) for cond in conditions]
     labels = [cond['label'] for cond in conditions]
     return handles, labels
 
@@ -53,7 +67,6 @@ def summary_figure_height(
     total_span = n_conditions * (n_monkeys - 1) * monkey_row_gap + (n_conditions - 1) * condition_group_gap
     return margin + inches_per_unit * total_span
 
-MONKEY_ALPHA = {'F': 1.0, 'N': 0.45}
 
 # --- Row spacing: the two knobs to tune the layout ---
 # MONKEY_ROW_GAP: vertical distance between a condition's two monkey rows (F, N).
@@ -89,6 +102,9 @@ def draw_asterisk_summary(
     fontsize=13,
     monkey_row_gap=MONKEY_ROW_GAP,
     condition_group_gap=CONDITION_GROUP_GAP,
+    monkey_colors=DEFAULT_MONKEY_COLORS,
+    group_bg_alpha=0.15,
+    group_pad=0.3,
 ):
     """
     ax: a single matplotlib Axes (one per ROI) to draw the summary panel into.
@@ -101,6 +117,8 @@ def draw_asterisk_summary(
     step_size: sliding-window step size in ms, to convert window_id -> ms.
     monkey_row_gap / condition_group_gap: see module-level MONKEY_ROW_GAP /
         CONDITION_GROUP_GAP for what each controls.
+    group_pad: vertical padding (in row units) added around a condition's
+        row-pair when drawing its background band.
     """
     yticks, ytick_labels, ytick_colors = [], [], []
     all_x = []
@@ -119,11 +137,20 @@ def draw_asterisk_summary(
     top_y = row_positions[0][2]
     bottom_y = row_positions[-1][2]
 
+    # Group row y-positions by condition (by identity), for the background
+    # band drawn behind each condition's row-pair below.
+    # axhspan uses axes-fraction x-coordinates by default, so it always spans
+    # the full plot width regardless of the eventual x-limits.
+    for cond in conditions:
+        ys = [y for c, m, y in row_positions if c is cond]
+        y_lo, y_hi = min(ys) - monkey_row_gap / 2 - group_pad, max(ys) + monkey_row_gap / 2 + group_pad
+        ax.axhspan(y_lo, y_hi, color=cond['color'], alpha=group_bg_alpha, zorder=0)
+
     all_window_ids = []
     for cond, monkey, row_y in row_positions:
         yticks.append(row_y)
         ytick_labels.append(monkey)
-        ytick_colors.append(cond['color'])
+        ytick_colors.append(monkey_colors.get(monkey, 'black'))
 
         pvals_by_window = cond['data'].get(monkey, {})
         # Track every window this (condition, monkey) has data for, regardless
@@ -140,8 +167,9 @@ def draw_asterisk_summary(
             # rotation=90 stacks multi-character "***" vertically, matching
             # the pillar-style asterisks used in the main line plots above.
             ax.text(
-                x, row_y, ast, color=cond['color'], alpha=MONKEY_ALPHA.get(monkey, 1.0),
+                x, row_y, ast, color=monkey_colors.get(monkey, 'black'),
                 ha='center', va='center', rotation=90, fontsize=fontsize, fontweight='bold',
+                zorder=2,
             )
 
     ax.set_yticks(yticks)

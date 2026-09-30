@@ -109,8 +109,13 @@ def _auto_ylim(rois_data):
     pad = (hi - lo) * AUTO_YLIM_PAD
     return (lo - pad, hi + pad)
 
-def plot_gapwise_monkeys():
-    structured_data = load_and_restructure_data(PKL_PATH)
+def plot_gapwise_monkeys(pkl_path=PKL_PATH, save_dir=SAVE_DIR, use_manual_ylim=True):
+    """use_manual_ylim: MANUAL_Y_LIMITS above was fitted to the baseline0-100
+    no_window run's value range - pass False for other data (e.g. a
+    different normalization) so the y-axis auto-scales to that data instead
+    of being clipped to ranges tuned for a different pkl."""
+    os.makedirs(save_dir, exist_ok=True)
+    structured_data = load_and_restructure_data(pkl_path)
 
     if not structured_data:
         print("Error: No data found. Check pickle path.")
@@ -124,7 +129,8 @@ def plot_gapwise_monkeys():
 
             fig, axes = plt.subplots(1, 3, figsize=(18, 5), sharey=True)
 
-            ylim = MANUAL_Y_LIMITS.get((mode, metric, vec_type)) or _auto_ylim(rois_data)
+            manual = MANUAL_Y_LIMITS.get((mode, metric, vec_type)) if use_manual_ylim else None
+            ylim = manual or _auto_ylim(rois_data)
 
             for ax, roi in zip(axes, TARGET_ROIS):
                 monkey_data = rois_data.get(roi, {})
@@ -178,10 +184,17 @@ def plot_gapwise_monkeys():
             # Pull subplots closely together
             plt.subplots_adjust(wspace=0.05)
 
-            save_path = os.path.join(SAVE_DIR, f"Combined_Gapwise_Shaded_{vec_type}_{setting_key}.png")
+            save_path = os.path.join(save_dir, f"Combined_Gapwise_Shaded_{vec_type}_{setting_key}.png")
             plt.savefig(save_path, bbox_inches='tight', dpi=300)
             plt.close(fig)
             print(f"Saved: {save_path}")
 
 if __name__ == "__main__":
-    plot_gapwise_monkeys()
+    import argparse
+    parser = argparse.ArgumentParser(description="Re-plot combined PV/TV no-window (single fixed window) figures.")
+    parser.add_argument("--pkl-path", default=PKL_PATH, help="analyzed_vec_sum_*.pkl to load (default: baseline0-100 result).")
+    parser.add_argument("--save-dir", default=SAVE_DIR, help="Directory to save figures into (default: baseline0-100 combined_plots dir).")
+    parser.add_argument("--auto-ylim", action="store_true", help="Ignore MANUAL_Y_LIMITS (tuned for the baseline0-100 data) and auto-scale instead.")
+    args = parser.parse_args()
+
+    plot_gapwise_monkeys(args.pkl_path, args.save_dir, use_manual_ylim=not args.auto_ylim)

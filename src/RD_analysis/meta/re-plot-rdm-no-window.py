@@ -96,10 +96,11 @@ def _auto_ylim(rois_data):
     pad = (hi - lo) * AUTO_YLIM_PAD
     return (lo - pad, hi + pad)
 
-def _draw_row(axes_row, setting_tuple, rois_data, row_label, show_col_titles):
+def _draw_row(axes_row, setting_tuple, rois_data, row_label, show_col_titles, use_manual_ylim=True):
     compare, metric, mode = setting_tuple
     is_euclidean_compare = compare.lower() == "euclidean"
-    ylim = MANUAL_Y_LIMITS.get(setting_tuple) or _auto_ylim(rois_data)
+    manual = MANUAL_Y_LIMITS.get(setting_tuple) if use_manual_ylim else None
+    ylim = manual or _auto_ylim(rois_data)
 
     for ax, roi in zip(axes_row, TARGET_ROIS):
         monkey_data = rois_data.get(roi, {})
@@ -135,8 +136,13 @@ def _draw_row(axes_row, setting_tuple, rois_data, row_label, show_col_titles):
     y_label = 'Euclidean Distance' if is_euclidean_compare else f'{compare} Correlation'
     axes_row[0].set_ylabel(f"{row_label}\n{y_label}", fontsize=12)
 
-def plot_gapwise_monkeys():
-    structured_data = load_and_restructure_data(PKL_PATH)
+def plot_gapwise_monkeys(pkl_path=PKL_PATH, save_dir=SAVE_DIR, use_manual_ylim=True):
+    """use_manual_ylim: MANUAL_Y_LIMITS above was fitted to the baseline0-100
+    no_window run's value range - pass False for other data (e.g. a
+    different normalization) so the y-axis auto-scales to that data instead
+    of being clipped to ranges tuned for a different pkl."""
+    os.makedirs(save_dir, exist_ok=True)
+    structured_data = load_and_restructure_data(pkl_path)
 
     if not structured_data:
         print("Error: No data found. Check pickle path.")
@@ -161,7 +167,7 @@ def plot_gapwise_monkeys():
             compare, _, mode = setting_tuple
             rois_data = structured_data[setting_tuple]
             row_label = f"Compared via {compare}"
-            _draw_row(axes[row_idx], setting_tuple, rois_data, row_label, show_col_titles=(row_idx == 0))
+            _draw_row(axes[row_idx], setting_tuple, rois_data, row_label, show_col_titles=(row_idx == 0), use_manual_ylim=use_manual_ylim)
 
         # Global Explainer Ribbon at the bottom
         fig.text(0.5, -0.03 / n_rows, "* p < 0.05   |   ** p < 0.01   |   *** p < 0.001",
@@ -173,10 +179,17 @@ def plot_gapwise_monkeys():
 
         plt.subplots_adjust(wspace=0.25, hspace=0.3)
 
-        save_path = os.path.join(SAVE_DIR, f"Combined_Gapwise_Shaded_RDM_Built{metric_label}.png")
+        save_path = os.path.join(save_dir, f"Combined_Gapwise_Shaded_RDM_Built{metric_label}.png")
         plt.savefig(save_path, bbox_inches='tight', dpi=300)
         plt.close(fig)
         print(f"Saved: {save_path}")
 
 if __name__ == "__main__":
-    plot_gapwise_monkeys()
+    import argparse
+    parser = argparse.ArgumentParser(description="Re-plot combined RDM no-window (single fixed window) figures.")
+    parser.add_argument("--pkl-path", default=PKL_PATH, help="analyzed_rdm_sum_*.pkl to load (default: baseline0-100 result).")
+    parser.add_argument("--save-dir", default=SAVE_DIR, help="Directory to save figures into (default: baseline0-100 combined_plots dir).")
+    parser.add_argument("--auto-ylim", action="store_true", help="Ignore MANUAL_Y_LIMITS (tuned for the baseline0-100 data) and auto-scale instead.")
+    args = parser.parse_args()
+
+    plot_gapwise_monkeys(args.pkl_path, args.save_dir, use_manual_ylim=not args.auto_ylim)

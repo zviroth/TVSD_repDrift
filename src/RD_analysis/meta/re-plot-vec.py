@@ -4,7 +4,10 @@ import numpy as np
 import os
 from collections import defaultdict
 
-from asterisk_summary import draw_asterisk_summary, condition_legend_handles, summary_figure_height
+from asterisk_summary import (
+    draw_asterisk_summary, summary_figure_height,
+    monkey_legend_handles, condition_patch_handles,
+)
 
 # --- Configuration ---
 PKL_PATH = '/Users/chanyu/Dropbox/NeuroData2025-2027/BIU/Lab/TVSD_analysis/Data/analysis_validated/sliding_vecs/analyzed_vec_sum_30_10_FN.pkl'
@@ -84,8 +87,9 @@ def load_and_restructure_data(pkl_path):
                 
     return structured_data
 
-def plot_combined_monkeys():
-    structured_data = load_and_restructure_data(PKL_PATH)
+def plot_combined_monkeys(pkl_path=PKL_PATH, save_dir=SAVE_DIR):
+    os.makedirs(save_dir, exist_ok=True)
+    structured_data = load_and_restructure_data(pkl_path)
 
     for setting_key, vec_types in structured_data.items():
         # --- FIX: Extract metric early so it can be used for the Y-axis label ---
@@ -162,20 +166,25 @@ def plot_combined_monkeys():
                          fontsize=16, fontweight='bold', y=1.05)
 
             plt.subplots_adjust(wspace=0.05)
-            save_path = os.path.join(SAVE_DIR, f"Combined_{vec_type}_{setting_key}_30_F_designed-synthetic-data.png")
+            save_path = os.path.join(save_dir, f"Combined_{vec_type}_{setting_key}_30_F_designed-synthetic-data.png")
             plt.savefig(save_path, bbox_inches='tight', dpi=300)
             plt.close(fig)
             print(f"Saved SINGLE combined figure: {save_path}")
 
 
-def plot_asterisk_summary_only():
+def plot_asterisk_summary_only(pkl_path=PKL_PATH, save_dir=SAVE_DIR):
     """Standalone, taller asterisk-summary figure: PV vs TV, both monkeys,
     one column per ROI. Saved separately from the full line-plot figures
     above so those keep showing their original content unchanged.
 
+    Asterisks are colored by monkey (blue F / orange N, matching the main
+    line-plot figures); PV/TV is shown via a colored background band behind
+    each condition's row-pair.
+
     Generates 3 figures per setting_key: both monkeys combined, monkey F
     only, and monkey N only."""
-    structured_data = load_and_restructure_data(PKL_PATH)
+    os.makedirs(save_dir, exist_ok=True)
+    structured_data = load_and_restructure_data(pkl_path)
 
     # condition_group_gap=None -> use draw_asterisk_summary's default spacing.
     # Single-monkey plots have no F/N pair to keep tight within a condition,
@@ -207,7 +216,7 @@ def plot_asterisk_summary_only():
                         },
                     })
                 kwargs = {} if condition_group_gap is None else {'condition_group_gap': condition_group_gap}
-                draw_asterisk_summary(ax_sum, conditions, STEP_SIZE, monkeys=monkeys, **kwargs)
+                draw_asterisk_summary(ax_sum, conditions, STEP_SIZE, monkeys=monkeys, monkey_colors=COLORS, **kwargs)
                 ax_sum.set_title(roi, fontweight='bold', fontsize=14)
 
             # Fixed inches-below-the-figure offset (not a flat figure-fraction)
@@ -216,24 +225,34 @@ def plot_asterisk_summary_only():
             bottom_offset = -0.35 / height
 
             ribbon_text = "* p < 0.05   |   ** p < 0.01   |   *** p < 0.001"
-            fig.text(0.35, bottom_offset, ribbon_text, ha='center', va='center', fontsize=13,
+            fig.text(0.28, bottom_offset, ribbon_text, ha='center', va='center', fontsize=13,
                      bbox=dict(boxstyle="round,pad=0.4", facecolor="white", edgecolor="gray", alpha=0.8))
 
-            cond_handles, cond_labels = condition_legend_handles(conditions)
-            fig.legend(cond_handles, cond_labels, loc='center', bbox_to_anchor=(0.65, bottom_offset), ncol=len(conditions),
+            m_handles, m_labels = monkey_legend_handles(monkeys, monkey_colors=COLORS)
+            c_handles, c_labels = condition_patch_handles(conditions)
+            leg1 = fig.legend(m_handles, m_labels, loc='center', bbox_to_anchor=(0.55, bottom_offset), ncol=len(m_labels),
+                               fontsize=12, frameon=True, edgecolor="gray", borderpad=0.5, title="Monkey")
+            fig.add_artist(leg1)
+            fig.legend(c_handles, c_labels, loc='center', bbox_to_anchor=(0.82, bottom_offset), ncol=len(c_labels),
                        fontsize=12, frameon=True, edgecolor="gray", borderpad=0.5,
-                       title="Asterisk-summary condition colors")
+                       title="Condition (background)")
 
             fig.suptitle(f"Significance Summary Over Time ({title_suffix})\n(Mode: {setting_key.replace('_', ' | Metric: ')})",
                          fontsize=16, fontweight='bold', y=1.02)
 
             plt.subplots_adjust(wspace=0.25)
-            save_path = os.path.join(SAVE_DIR, f"Asterisk_Summary_{setting_key}{file_suffix}.png")
+            save_path = os.path.join(save_dir, f"Asterisk_Summary_{setting_key}{file_suffix}.png")
             plt.savefig(save_path, bbox_inches='tight', dpi=300)
             plt.close(fig)
             print(f"Saved: {save_path}")
 
 
 if __name__ == "__main__":
-    plot_combined_monkeys()
-    plot_asterisk_summary_only()
+    import argparse
+    parser = argparse.ArgumentParser(description="Re-plot combined PV/TV sliding-window figures + asterisk summaries.")
+    parser.add_argument("--pkl-path", default=PKL_PATH, help="analyzed_vec_sum_*.pkl to load (default: baseline0-100 result).")
+    parser.add_argument("--save-dir", default=SAVE_DIR, help="Directory to save figures into (default: baseline0-100 combined_plots dir).")
+    args = parser.parse_args()
+
+    plot_combined_monkeys(args.pkl_path, args.save_dir)
+    plot_asterisk_summary_only(args.pkl_path, args.save_dir)

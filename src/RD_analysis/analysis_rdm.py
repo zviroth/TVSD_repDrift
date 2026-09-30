@@ -199,7 +199,7 @@ if __name__ == "__main__":
                 norm_mode=norm_mode,
                )
 
-    out_pkl = mode_cfg["out_pkl"].format(window_size=window_size, step_size=step_size)
+    out_pkl = mode_cfg["out_pkl"].format(window_size=window_size, step_size=step_size, norm_mode=norm_mode)
     os.makedirs(os.path.dirname(out_pkl), exist_ok=True)
     with open(out_pkl, 'wb') as f:
         pickle.dump(analyzed_rdm_sums, f)
